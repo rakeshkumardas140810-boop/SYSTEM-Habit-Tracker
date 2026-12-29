@@ -6,677 +6,852 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.delay
+import androidx.compose.ui.window.Dialog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import java.util.*
 
-private val Bg = Color(0xFF0B0A10)
-private val Surface = Color(0xFF171520)
-private val Purple = Color(0xFFAA7BFF)
-private val Muted = Color(0xFF9993A8)
-private val White = Color(0xFFF5F1FC)
+private val Black = Color(0xFF090909)
+private val Panel = Color(0xFF191919)
+private val Panel2 = Color(0xFF242424)
+private val White = Color(0xFFF4F4F4)
+private val Grey = Color(0xFF929292)
 
 data class Task(
+    val id: String,
     val title: String,
-    val description: String,
+    val detail: String,
     val date: String,
     val time: String,
     val done: Boolean = false
 )
 
-data class Note(val title: String, val body: String)
+data class Note(
+    val id: String,
+    val title: String,
+    val body: String
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    background = Bg,
-                    surface = Surface,
-                    primary = Purple
-                )
-            ) {
-                SystemApp(this)
-            }
-        }
+        setContent { SystemApp(this) }
     }
 }
 
-private fun todayKey(): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Calendar.getInstance().time)
+private fun today(): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-private fun loadTasks(context: Context): MutableList<Task> {
-    val result = mutableListOf<Task>()
-    val raw = context.getSharedPreferences("system_v3", 0)
-        .getString("tasks", "[]") ?: "[]"
-    try {
-        val array = JSONArray(raw)
-        for (i in 0 until array.length()) {
-            val o = array.getJSONObject(i)
-            result.add(Task(
-                o.optString("title"),
-                o.optString("description"),
-                o.optString("date"),
-                o.optString("time"),
-                o.optBoolean("done")
-            ))
-        }
-    } catch (_: Exception) {}
-    return result
+private fun moveDate(date: String, amount: Int): String {
+    val c = Calendar.getInstance()
+    c.time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date) ?: Date()
+    c.add(Calendar.DAY_OF_YEAR, amount)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
 }
 
-private fun saveTasks(context: Context, tasks: List<Task>) {
-    val array = JSONArray()
-    tasks.forEach {
-        array.put(JSONObject().apply {
-            put("title", it.title)
-            put("description", it.description)
-            put("date", it.date)
-            put("time", it.time)
-            put("done", it.done)
-        })
-    }
-    context.getSharedPreferences("system_v3", 0)
-        .edit().putString("tasks", array.toString()).apply()
-}
-
-private fun loadNotes(context: Context): MutableList<Note> {
-    val result = mutableListOf<Note>()
-    val raw = context.getSharedPreferences("system_v3", 0)
-        .getString("notes", "[]") ?: "[]"
-    try {
-        val array = JSONArray(raw)
-        for (i in 0 until array.length()) {
-            val o = array.getJSONObject(i)
-            result.add(Note(o.optString("title"), o.optString("body")))
-        }
-    } catch (_: Exception) {}
-    return result
-}
-
-private fun saveNotes(context: Context, notes: List<Note>) {
-    val array = JSONArray()
-    notes.forEach {
-        array.put(JSONObject().apply {
-            put("title", it.title)
-            put("body", it.body)
-        })
-    }
-    context.getSharedPreferences("system_v3", 0)
-        .edit().putString("notes", array.toString()).apply()
+private fun prettyDate(date: String): String {
+    return try {
+        val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)
+        SimpleDateFormat("EEEE, d MMMM", Locale.US).format(d!!)
+    } catch (_: Exception) { date }
 }
 
 @Composable
 fun SystemApp(context: Context) {
-    var loading by remember { mutableStateOf(true) }
-    var page by remember { mutableStateOf("Home") }
+    val prefs = remember {
+        context.getSharedPreferences("system_4", Context.MODE_PRIVATE)
+    }
 
-    val tasks = remember { mutableStateListOf<Task>().apply { addAll(loadTasks(context)) } }
-    val notes = remember { mutableStateListOf<Note>().apply { addAll(loadNotes(context)) } }
+    val tasks = remember {
+        mutableStateListOf<Task>().apply {
+            try {
+                val a = JSONArray(prefs.getString("tasks", "[]"))
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    add(Task(
+                        o.getString("id"), o.getString("title"),
+                        o.optString("detail"), o.getString("date"),
+                        o.optString("time"), o.optBoolean("done")
+                    ))
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    val notes = remember {
+        mutableStateListOf<Note>().apply {
+            try {
+                val a = JSONArray(prefs.getString("notes", "[]"))
+                for (i in 0 until a.length()) {
+                    val o = a.getJSONObject(i)
+                    add(Note(o.getString("id"), o.getString("title"), o.getString("body")))
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     val habits = remember {
-        mutableStateListOf("Read", "Study", "Exercise", "Plan tomorrow")
+        mutableStateListOf<String>().apply {
+            try {
+                val a = JSONArray(prefs.getString("habits", "[]"))
+                for (i in 0 until a.length()) add(a.getString(i))
+            } catch (_: Exception) {}
+        }
     }
-    val completedHabits = remember { mutableStateListOf<String>() }
 
-    LaunchedEffect(Unit) {
-        delay(1800)
-        loading = false
+    val history = remember {
+        mutableStateMapOf<String, Int>().apply {
+            try {
+                val o = JSONObject(prefs.getString("history", "{}"))
+                val keys = o.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, o.optInt(k))
+                }
+            } catch (_: Exception) {}
+        }
     }
 
-    Box(Modifier.fillMaxSize().background(Bg)) {
-        AnimatedContent(
-            targetState = loading,
-            transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(400)) },
-            label = "startup"
-        ) { isLoading ->
-            if (isLoading) {
-                LoadingScreen()
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text("SYSTEM", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                            Text("YOUR PERSONAL WORKSPACE", color = Muted, fontSize = 9.sp, letterSpacing = 2.sp)
-                        }
-                        Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(Surface),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Bolt, null, tint = Purple)
-                        }
+    val habitChecks = remember {
+        mutableStateListOf<String>().apply {
+            try {
+                val a = JSONArray(prefs.getString("habit_checks", "[]"))
+                for (i in 0 until a.length()) add(a.getString(i))
+            } catch (_: Exception) {}
+        }
+    }
+
+    var page by remember { mutableStateOf("Today") }
+    var selectedDate by remember { mutableStateOf(today()) }
+    var dark by remember { mutableStateOf(true) }
+    var animations by remember { mutableStateOf(true) }
+    var showTaskDialog by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<Task?>(null) }
+    var editingNote by remember { mutableStateOf<Note?>(null) }
+    var showNoteDialog by remember { mutableStateOf(false) }
+    var showHabitDialog by remember { mutableStateOf(false) }
+    var habitName by remember { mutableStateOf("") }
+
+    val bg = if (dark) Black else Color(0xFFF1F1F1)
+    val card = if (dark) Panel else Color.White
+    val fg = if (dark) White else Color(0xFF171717)
+    val muted = if (dark) Grey else Color(0xFF666666)
+
+    fun saveAll() {
+        val taskArray = JSONArray()
+        tasks.forEach {
+            taskArray.put(JSONObject().apply {
+                put("id", it.id)
+                put("title", it.title)
+                put("detail", it.detail)
+                put("date", it.date)
+                put("time", it.time)
+                put("done", it.done)
+            })
+        }
+        val noteArray = JSONArray()
+        notes.forEach {
+            noteArray.put(JSONObject().apply {
+                put("id", it.id)
+                put("title", it.title)
+                put("body", it.body)
+            })
+        }
+        val habitArray = JSONArray()
+        habits.forEach { habitArray.put(it) }
+        val checkArray = JSONArray()
+        habitChecks.forEach { checkArray.put(it) }
+        val historyObject = JSONObject()
+        history.forEach { (k, v) -> historyObject.put(k, v) }
+
+        prefs.edit()
+            .putString("tasks", taskArray.toString())
+            .putString("notes", noteArray.toString())
+            .putString("habits", habitArray.toString())
+            .putString("habit_checks", checkArray.toString())
+            .putString("history", historyObject.toString())
+            .apply()
+    }
+
+    fun recordProgress(date: String, amount: Int) {
+        history[date] = maxOf(0, (history[date] ?: 0) + amount)
+        saveAll()
+    }
+
+    fun toggleTask(task: Task) {
+        val index = tasks.indexOfFirst { it.id == task.id }
+        if (index >= 0) {
+            val updated = task.copy(done = !task.done)
+            tasks[index] = updated
+            recordProgress(task.date, if (updated.done) 1 else -1)
+        }
+    }
+
+    fun toggleHabit(habit: String) {
+        val key = "$selectedDate|$habit"
+        if (habitChecks.contains(key)) {
+            habitChecks.remove(key)
+            recordProgress(selectedDate, -1)
+        } else {
+            habitChecks.add(key)
+            recordProgress(selectedDate, 1)
+        }
+        saveAll()
+    }
+
+    MaterialTheme {
+        Surface(Modifier.fillMaxSize(), color = bg) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("SYSTEM", color = fg, fontSize = 25.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                        Text("YOUR PERSONAL SPACE", color = muted,
+                            fontSize = 9.sp, letterSpacing = 2.sp)
                     }
+                    Text("●", color = fg, fontSize = 15.sp)
+                }
 
+                AnimatedContent(
+                    targetState = page,
+                    transitionSpec = {
+                        if (animations) {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                        } else {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        }
+                    },
+                    label = "page"
+                ) { current ->
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        when (page) {
-                            "Home" -> HomePage(
-                                tasks, completedHabits.size, habits.size,
-                                onTasks = { page = "Tasks" },
-                                onCalendar = { page = "Calendar" }
+                        when (current) {
+                            "Today" -> TodayScreen(
+                                tasks, selectedDate, card, fg, muted,
+                                onAdd = { editingTask = null; showTaskDialog = true },
+                                onToggle = { toggleTask(it) },
+                                onEdit = { editingTask = it; showTaskDialog = true },
+                                onDelete = {
+                                    if (it.done) recordProgress(it.date, -1)
+                                    tasks.remove(it); saveAll()
+                                },
+                                onNotes = { page = "Notes" }
                             )
-                            "Calendar" -> CalendarPage(tasks)
-                            "Tasks" -> TasksPage(tasks) {
-                                saveTasks(context, tasks)
-                            }
-                            "Notes" -> NotesPage(notes) {
-                                saveNotes(context, notes)
-                            }
-                            "Habits" -> HabitsPage(habits, completedHabits)
-                            "Insights" -> InsightsPage(tasks, completedHabits.size, habits.size)
-                            "Settings" -> SettingsPage()
+                            "Calendar" -> CalendarScreen(
+                                tasks, selectedDate, card, fg, muted,
+                                onDate = { selectedDate = it },
+                                onAdd = { editingTask = null; showTaskDialog = true },
+                                onToggle = { toggleTask(it) },
+                                onEdit = { editingTask = it; showTaskDialog = true },
+                                onDelete = {
+                                    if (it.done) recordProgress(it.date, -1)
+                                    tasks.remove(it); saveAll()
+                                }
+                            )
+                            "Stats" -> StatsScreen(history, tasks, card, fg, muted)
+                            "Habits" -> HabitsScreen(
+                                habits, habitChecks, selectedDate, card, fg, muted,
+                                onAdd = { showHabitDialog = true },
+                                onToggle = { toggleHabit(it) },
+                                onDelete = { habits.remove(it); saveAll() }
+                            )
+                            "Notes" -> NotesScreen(
+                                notes, card, fg, muted,
+                                onAdd = { editingNote = null; showNoteDialog = true },
+                                onEdit = { editingNote = it; showNoteDialog = true },
+                                onDelete = { notes.remove(it); saveAll() }
+                            )
+                            else -> SettingsScreen(
+                                dark, animations, fg, muted,
+                                onTheme = { dark = it },
+                                onAnimations = { animations = it }
+                            )
                         }
                     }
+                }
 
-                    NavigationBar(
-                        containerColor = Surface,
-                        contentColor = Muted
-                    ) {
-                        val destinations = listOf(
-                            "Home" to Icons.Default.Home,
-                            "Calendar" to Icons.Default.CalendarMonth,
-                            "Tasks" to Icons.Default.CheckCircle,
-                            "Notes" to Icons.Default.EditNote,
-                            "Habits" to Icons.Default.Favorite,
-                            "Insights" to Icons.Default.BarChart,
-                            "Settings" to Icons.Default.Settings
-                        )
-                        destinations.forEach { (name, icon) ->
-                            NavigationBarItem(
-                                selected = page == name,
-                                onClick = { page = name },
-                                icon = { Icon(icon, contentDescription = name) },
-                                label = { Text(name, fontSize = 9.sp) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Purple,
-                                    selectedTextColor = Purple,
-                                    indicatorColor = Purple.copy(alpha = 0.15f),
-                                    unselectedIconColor = Muted,
-                                    unselectedTextColor = Muted
+                // Glossy floating navigation dock
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+                        .shadow(14.dp, RoundedCornerShape(28.dp))
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    if (dark) Color(0xFF353535) else Color.White,
+                                    if (dark) Color(0xFF171717) else Color(0xFFDADADA)
                                 )
                             )
+                        )
+                        .border(1.dp, if (dark) Color(0xFF555555) else Color.White,
+                            RoundedCornerShape(28.dp))
+                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("Today", "Calendar", "Stats", "Habits", "Notes", "Settings").forEach {
+                        val active = page == it
+                        Column(
+                            Modifier.weight(1f).clickable { page = it }
+                                .padding(vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                when (it) {
+                                    "Today" -> "⌂"
+                                    "Calendar" -> "▦"
+                                    "Stats" -> "▥"
+                                    "Habits" -> "◉"
+                                    "Notes" -> "▤"
+                                    else -> "⚙"
+                                },
+                                color = if (active) fg else muted,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(it, color = if (active) fg else muted, fontSize = 8.sp)
                         }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-fun LoadingScreen() {
-    val infinite = rememberInfiniteTransition(label = "loading")
-    val progress by infinite.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            tween(1100, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse
-        ),
-        label = "progress"
-    )
-    Column(
-        Modifier.fillMaxSize().background(Bg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text("SYSTEM", color = Purple, fontSize = 38.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
-        Spacer(Modifier.height(12.dp))
-        Text("BUILD YOUR DAY. CONTROL YOUR SYSTEM.", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
-        Spacer(Modifier.height(42.dp))
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.width(190.dp).height(3.dp).clip(CircleShape),
-            color = Purple,
-            trackColor = Surface
+    if (showTaskDialog) {
+        TaskDialog(
+            initial = editingTask,
+            initialDate = selectedDate,
+            onDismiss = { showTaskDialog = false },
+            onSave = { title, detail, date, time ->
+                val old = editingTask
+                if (old == null) {
+                    tasks.add(Task(UUID.randomUUID().toString(), title, detail, date, time))
+                } else {
+                    val index = tasks.indexOfFirst { it.id == old.id }
+                    if (index >= 0) {
+                        if (old.done && old.date != date) recordProgress(old.date, -1)
+                        if (!old.done && date != old.date) {
+                            tasks[index] = old.copy(title = title, detail = detail, date = date, time = time)
+                        } else {
+                            tasks[index] = old.copy(title = title, detail = detail, date = date, time = time)
+                        }
+                    }
+                }
+                saveAll()
+                showTaskDialog = false
+            }
         )
-        Spacer(Modifier.height(14.dp))
-        Text("INITIALIZING YOUR WORKSPACE...", color = Muted, fontSize = 9.sp)
+    }
+
+    if (showNoteDialog) {
+        NoteDialog(
+            initial = editingNote,
+            onDismiss = { showNoteDialog = false },
+            onSave = { title, body ->
+                val old = editingNote
+                if (old == null) {
+                    notes.add(Note(UUID.randomUUID().toString(), title, body))
+                } else {
+                    val index = notes.indexOfFirst { it.id == old.id }
+                    if (index >= 0) notes[index] = old.copy(title = title, body = body)
+                }
+                saveAll()
+                showNoteDialog = false
+            }
+        )
+    }
+
+    if (showHabitDialog) {
+        var value by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showHabitDialog = false },
+            containerColor = Panel,
+            title = { Text("New habit", color = White) },
+            text = {
+                OutlinedTextField(value, { value = it },
+                    label = { Text("Habit name") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (value.isNotBlank()) {
+                        habits.add(value.trim())
+                        saveAll()
+                    }
+                    showHabitDialog = false
+                }) { Text("SAVE", color = White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHabitDialog = false }) {
+                    Text("CANCEL", color = Grey)
+                }
+            }
+        )
     }
 }
 
 @Composable
-fun SectionTitle(title: String, subtitle: String = "") {
+fun PageTitle(title: String, subtitle: String, fg: Color, muted: Color) {
     Column(Modifier.padding(bottom = 18.dp)) {
-        Text(title, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        if (subtitle.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, color = Muted, fontSize = 12.sp)
-        }
+        Text(title, color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            .clip(RoundedCornerShape(18.dp)).background(Surface).padding(16.dp),
-        content = content
-    )
-}
-
-@Composable
-fun HomePage(
-    tasks: List<Task>,
-    doneHabits: Int,
-    totalHabits: Int,
-    onTasks: () -> Unit,
-    onCalendar: () -> Unit
+fun TaskCard(
+    task: Task,
+    card: Color,
+    fg: Color,
+    muted: Color,
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
-    val date = SimpleDateFormat("EEEE, dd MMMM", Locale.getDefault()).format(Calendar.getInstance().time)
-    val pending = tasks.count { !it.done }
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        item {
-            Text(date.uppercase(), color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("Stay focused.", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Make today count.", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(22.dp))
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatCard("TASKS LEFT", "$pending", Modifier.weight(1f))
-                StatCard("HABITS DONE", "$doneHabits/$totalHabits", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        item {
-            Panel {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Upcoming tasks", color = White, fontWeight = FontWeight.SemiBold)
-                    Text("VIEW ALL  →", color = Purple, fontSize = 10.sp,
-                        modifier = Modifier.clickable { onTasks() })
-                }
-                Spacer(Modifier.height(12.dp))
-                val upcoming = tasks.filter { !it.done }.take(3)
-                if (upcoming.isEmpty()) Text("No upcoming tasks. Enjoy the space.", color = Muted, fontSize = 12.sp)
-                upcoming.forEach {
-                    Text("○  ${it.title}", color = White, fontSize = 13.sp, modifier = Modifier.padding(vertical = 5.dp))
-                    Text("     ${it.date}  •  ${it.time}", color = Muted, fontSize = 10.sp)
-                }
-            }
-        }
-        item {
-            Panel {
-                Text("Quick access", color = White, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickButton("Calendar", Icons.Default.CalendarMonth, Modifier.weight(1f), onCalendar)
-                    QuickButton("Tasks", Icons.Default.CheckCircle, Modifier.weight(1f), onTasks)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Surface).padding(15.dp)) {
-        Text(label, color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-        Spacer(Modifier.height(9.dp))
-        Text(value, color = Purple, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-fun QuickButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, action: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(Bg)
-            .clickable { action() }.padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(17.dp)).background(card).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Purple)
-        Spacer(Modifier.height(6.dp))
-        Text(label, color = White, fontSize = 11.sp)
+        Checkbox(
+            checked = task.done,
+            onCheckedChange = { onToggle() },
+            colors = CheckboxDefaults.colors(
+                checkedColor = fg,
+                uncheckedColor = muted,
+                checkmarkColor = Black
+            )
+        )
+        Column(Modifier.weight(1f).padding(start = 5.dp)) {
+            Text(task.title, color = fg, fontWeight = FontWeight.SemiBold,
+                textDecoration = if (task.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+            if (task.detail.isNotBlank()) Text(task.detail, color = muted, fontSize = 11.sp)
+            Text("${task.date}  •  ${task.time}", color = muted, fontSize = 10.sp)
+        }
+        Text("Edit", color = muted, fontSize = 11.sp,
+            modifier = Modifier.clickable { onEdit() }.padding(5.dp))
+        Text("×", color = muted, fontSize = 20.sp,
+            modifier = Modifier.clickable { onDelete() }.padding(5.dp))
     }
 }
 
 @Composable
-fun TasksPage(tasks: MutableList<Task>, save: () -> Unit) {
-    var showDialog by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(todayKey()) }
-    var time by remember { mutableStateOf("09:00") }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("Tasks", "Plan it. Do it. Complete it.")
-            Button(onClick = { showDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                Icon(Icons.Default.Add, null)
-                Text(" Add")
+fun TodayScreen(
+    tasks: List<Task>, date: String, card: Color, fg: Color, muted: Color,
+    onAdd: () -> Unit, onToggle: (Task) -> Unit, onEdit: (Task) -> Unit,
+    onDelete: (Task) -> Unit, onNotes: () -> Unit
+) {
+    val todayTasks = tasks.filter { it.date == today() }
+    val done = todayTasks.count { it.done }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        PageTitle("Today", prettyDate(today()), fg, muted)
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(card).padding(18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("DAILY PROGRESS", color = muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("$done / ${todayTasks.size}", color = fg, fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold)
+                Text("Tasks completed", color = muted, fontSize = 11.sp)
+            }
+            Box(Modifier.size(65.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    progress = { if (todayTasks.isEmpty()) 0f else done.toFloat() / todayTasks.size },
+                    color = fg, trackColor = Panel2, strokeWidth = 5.dp
+                )
+                Text("${if (todayTasks.isEmpty()) 0 else done * 100 / todayTasks.size}%",
+                    color = fg, fontSize = 12.sp)
             }
         }
-        if (tasks.isEmpty()) {
-            Text("Nothing here yet. Add your first task.", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("YOUR TASKS", color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("+ ADD TASK", color = fg, fontSize = 11.sp,
+                modifier = Modifier.clickable { onAdd() })
+        }
+        Spacer(Modifier.height(8.dp))
+        if (todayTasks.isEmpty()) {
+            EmptyMessage("Nothing scheduled for today.", fg, muted)
+        } else {
+            todayTasks.forEach {
+                TaskCard(it, card, fg, muted, { onToggle(it) }, { onEdit(it) }, { onDelete(it) })
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(card).clickable { onNotes() }.padding(18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Open your notes", color = fg, fontWeight = FontWeight.SemiBold)
+            Text("→", color = muted)
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+fun CalendarScreen(
+    tasks: List<Task>, date: String, card: Color, fg: Color, muted: Color,
+    onDate: (String) -> Unit, onAdd: () -> Unit,
+    onToggle: (Task) -> Unit, onEdit: (Task) -> Unit, onDelete: (Task) -> Unit
+) {
+    val selectedTasks = tasks.filter { it.date == date }.sortedBy { it.time }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        PageTitle("Calendar", "Your schedule", fg, muted)
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("‹", color = fg, fontSize = 27.sp,
+                modifier = Modifier.clickable { onDate(moveDate(date, -1)) })
+            Text(prettyDate(date), color = fg, fontWeight = FontWeight.SemiBold)
+            Text("›", color = fg, fontSize = 27.sp,
+                modifier = Modifier.clickable { onDate(moveDate(date, 1)) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(-2, -1, 0, 1, 2).forEach { offset ->
+                val d = moveDate(date, offset)
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        .background(if (d == date) Panel2 else card)
+                        .clickable { onDate(d) }.padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(d.takeLast(2), color = fg, fontWeight = FontWeight.Bold)
+                    Text(
+                        try {
+                            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d)!!
+                            SimpleDateFormat("EE", Locale.US).format(parsed)
+                        } catch (_: Exception) { "" },
+                        color = muted, fontSize = 10.sp
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("SCHEDULE", color = fg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("+ ADD", color = fg, fontSize = 11.sp,
+                modifier = Modifier.clickable { onAdd() })
+        }
+        Spacer(Modifier.height(8.dp))
+        if (selectedTasks.isEmpty()) {
+            EmptyMessage("No events for this date.", fg, muted)
         } else {
             LazyColumn {
-                items(tasks.toList()) { task ->
-                    Panel {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = task.done,
-                                onCheckedChange = {
-                                    val index = tasks.indexOf(task)
-                                    if (index >= 0) tasks[index] = task.copy(done = it)
-                                    save()
-                                },
-                                colors = CheckboxDefaults.colors(checkedColor = Purple)
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(task.title, color = if (task.done) Muted else White, fontWeight = FontWeight.SemiBold)
-                                Text("${task.date}  •  ${task.time}", color = Muted, fontSize = 10.sp)
-                                if (task.description.isNotBlank()) Text(task.description, color = Muted, fontSize = 11.sp)
-                            }
-                            IconButton(onClick = { tasks.remove(task); save() }) {
-                                Icon(Icons.Default.DeleteOutline, null, tint = Muted)
-                            }
-                        }
-                    }
+                items(selectedTasks, key = { it.id }) {
+                    TaskCard(it, card, fg, muted,
+                        { onToggle(it) }, { onEdit(it) }, { onDelete(it) })
                 }
             }
         }
     }
-
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            containerColor = Surface,
-            title = { Text("New task", color = White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SystemField(title, { title = it }, "Task name")
-                    SystemField(description, { description = it }, "Description")
-                    SystemField(date, { date = it }, "Date: YYYY-MM-DD")
-                    SystemField(time, { time = it }, "Time: HH:MM")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (title.isNotBlank()) {
-                        tasks.add(Task(title.trim(), description.trim(), date.trim(), time.trim()))
-                        save()
-                        title = ""; description = ""; date = todayKey(); time = "09:00"
-                        showDialog = false
-                    }
-                }) { Text("SAVE", color = Purple) }
-            },
-            dismissButton = { TextButton(onClick = { showDialog = false }) { Text("CANCEL", color = Muted) } }
-        )
-    }
 }
 
 @Composable
-fun CalendarPage(tasks: List<Task>) {
-    var monthOffset by remember { mutableIntStateOf(0) }
-    var selected by remember { mutableStateOf(todayKey()) }
-    val cal = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_MONTH, 1)
-        add(Calendar.MONTH, monthOffset)
+fun StatsScreen(
+    history: Map<String, Int>, tasks: List<Task>,
+    card: Color, fg: Color, muted: Color
+) {
+    var range by remember { mutableStateOf("Week") }
+    val count = tasks.count { it.done }
+    val values = remember(history.toMap(), range) {
+        val c = Calendar.getInstance()
+        val number = when (range) {
+            "Day" -> 7
+            "Week" -> 7
+            else -> 6
+        }
+        val result = mutableListOf<Pair<String, Int>>()
+        for (i in number - 1 downTo 0) {
+            c.time = Date()
+            when (range) {
+                "Day" -> c.add(Calendar.DAY_OF_YEAR, -i)
+                "Week" -> c.add(Calendar.DAY_OF_YEAR, -i * 7)
+                else -> c.add(Calendar.MONTH, -i)
+            }
+            val key = if (range == "Month") {
+                SimpleDateFormat("yyyy-MM", Locale.US).format(c.time)
+            } else {
+                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
+            }
+            val value = if (range == "Month") {
+                history.filterKeys { it.startsWith(key) }.values.sum()
+            } else history[key] ?: 0
+            result.add(
+                (if (range == "Month") SimpleDateFormat("MMM", Locale.US).format(c.time)
+                else SimpleDateFormat("dd", Locale.US).format(c.time)) to value
+            )
+        }
+        result
     }
-    val monthName = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time)
-    val firstDay = cal.get(Calendar.DAY_OF_WEEK) - 1
-    val days = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val cells = List(firstDay) { 0 } + (1..days).toList()
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        SectionTitle("Calendar", "Your month, organised.")
-        Panel {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { monthOffset-- }) { Icon(Icons.Default.ChevronLeft, null, tint = Purple) }
-                Text(monthName, color = White, fontWeight = FontWeight.Bold)
-                IconButton(onClick = { monthOffset++ }) { Icon(Icons.Default.ChevronRight, null, tint = Purple) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        PageTitle("Statistics", "Your progress over time", fg, muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Day", "Week", "Month").forEach {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                        .background(if (range == it) Panel2 else card)
+                        .clickable { range = it }.padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(it, color = fg, fontSize = 12.sp) }
             }
-            Row(Modifier.fillMaxWidth()) {
-                listOf("S", "M", "T", "W", "T", "F", "S").forEach {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(it, color = Muted, fontSize = 11.sp)
-                    }
-                }
-            }
-            cells.chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    (week + List(7 - week.size) { 0 }).forEach { day ->
+        }
+        Spacer(Modifier.height(18.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(card).padding(16.dp)
+        ) {
+            Text("COMPLETION HISTORY", color = muted, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("Your activity", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(20.dp))
+            Row(
+                Modifier.fillMaxWidth().height(150.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                val maxValue = maxOf(1, values.maxOfOrNull { it.second } ?: 1)
+                values.forEach { (label, value) ->
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Text("$value", color = muted, fontSize = 9.sp)
+                        Spacer(Modifier.height(5.dp))
                         Box(
-                            Modifier.weight(1f).padding(vertical = 5.dp).aspectRatio(1f)
-                                .clip(CircleShape)
+                            Modifier.fillMaxWidth(0.65f)
+                                .fillMaxHeight((value.toFloat() / maxValue).coerceAtLeast(0.035f))
+                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                 .background(
-                                    if (day > 0 && selected == SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(
-                                            Calendar.getInstance().apply {
-                                                set(Calendar.YEAR, cal.get(Calendar.YEAR))
-                                                set(Calendar.MONTH, cal.get(Calendar.MONTH))
-                                                set(Calendar.DAY_OF_MONTH, day)
-                                            }.time
-                                        )
-                                    ) Purple else Color.Transparent
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (day > 0) {
-                                Text(
-                                    "$day",
-                                    color = if (selected == SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(
-                                            Calendar.getInstance().apply {
-                                                set(Calendar.YEAR, cal.get(Calendar.YEAR))
-                                                set(Calendar.MONTH, cal.get(Calendar.MONTH))
-                                                set(Calendar.DAY_OF_MONTH, day)
-                                            }.time
-                                        )
-                                    ) Bg else White,
-                                    modifier = Modifier.clickable {
-                                        selected = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(
-                                            Calendar.getInstance().apply {
-                                                set(Calendar.YEAR, cal.get(Calendar.YEAR))
-                                                set(Calendar.MONTH, cal.get(Calendar.MONTH))
-                                                set(Calendar.DAY_OF_MONTH, day)
-                                            }.time
-                                        )
-                                    }
+                                    Brush.verticalGradient(listOf(White, Color(0xFF777777)))
                                 )
-                            }
-                        }
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Text(label, color = muted, fontSize = 9.sp)
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            Text("Bars show completed tasks and habits saved on each date.",
+                color = muted, fontSize = 10.sp)
         }
-        Text("TASKS ON $selected", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
-        Spacer(Modifier.height(10.dp))
-        val selectedTasks = tasks.filter { it.date == selected }
-        if (selectedTasks.isEmpty()) Text("No tasks for this date.", color = Muted, fontSize = 12.sp)
-        else selectedTasks.forEach {
-            Panel {
-                Text(it.title, color = White, fontWeight = FontWeight.SemiBold)
-                Text("${it.time}  •  ${it.description}", color = Muted, fontSize = 11.sp)
-            }
-        }
-    }
-}
-
-@Composable
-fun NotesPage(notes: MutableList<Note>, save: () -> Unit) {
-    var showDialog by remember { mutableStateOf(false) }
-    var editing by remember { mutableIntStateOf(-1) }
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("Notes", "Keep your thoughts in one place.")
-            Button(onClick = {
-                editing = -1; title = ""; body = ""; showDialog = true
-            }, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
-                Icon(Icons.Default.Add, null)
-                Text(" Add")
-            }
-        }
-        if (notes.isEmpty()) Text("Your notebook is empty. Create a note.", color = Muted, fontSize = 13.sp)
-        LazyColumn {
-            items(notes.toList()) { note ->
-                Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable {
-                            editing = notes.indexOf(note)
-                            title = note.title; body = note.body; showDialog = true
-                        }) {
-                            Text(note.title, color = White, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(5.dp))
-                            Text(note.body, color = Muted, fontSize = 12.sp, maxLines = 3)
-                        }
-                        IconButton(onClick = { notes.remove(note); save() }) {
-                            Icon(Icons.Default.DeleteOutline, null, tint = Muted)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            containerColor = Surface,
-            title = { Text(if (editing < 0) "New note" else "Edit note", color = White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SystemField(title, { title = it }, "Title")
-                    SystemField(body, { body = it }, "Write your note")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (title.isNotBlank()) {
-                        val note = Note(title.trim(), body.trim())
-                        if (editing < 0) notes.add(note)
-                        else if (editing < notes.size) notes[editing] = note
-                        save()
-                        showDialog = false
-                    }
-                }) { Text("SAVE", color = Purple) }
-            },
-            dismissButton = { TextButton(onClick = { showDialog = false }) { Text("CANCEL", color = Muted) } }
-        )
-    }
-}
-
-@Composable
-fun HabitsPage(habits: MutableList<String>, completed: MutableList<String>) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        SectionTitle("Habits", "Small actions. Consistent progress.")
-        habits.forEach { habit ->
-            Panel {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = completed.contains(habit),
-                        onCheckedChange = {
-                            if (it) completed.add(habit) else completed.remove(habit)
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = Purple)
-                    )
-                    Text(habit, color = White, modifier = Modifier.weight(1f))
-                    if (completed.contains(habit)) Icon(Icons.Default.CheckCircle, null, tint = Purple)
-                }
-            }
-        }
-        Text("${completed.size} of ${habits.size} habits completed today", color = Muted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-fun InsightsPage(tasks: List<Task>, done: Int, total: Int) {
-    val finished = tasks.count { it.done }
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        SectionTitle("Insights", "A simple look at your progress.")
+        Spacer(Modifier.height(15.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("TOTAL TASKS", "${tasks.size}", Modifier.weight(1f))
-            StatCard("COMPLETED", "$finished", Modifier.weight(1f))
+            StatCard("ALL-TIME TASKS", "$count", card, fg, muted, Modifier.weight(1f))
+            StatCard("RECORDED DAYS", "${history.size}", card, fg, muted, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+fun StatCard(
+    label: String, value: String, card: Color, fg: Color, muted: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.clip(RoundedCornerShape(17.dp)).background(card).padding(15.dp)) {
+        Text(label, color = muted, fontSize = 9.sp)
+        Text(value, color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun HabitsScreen(
+    habits: List<String>, checks: List<String>, date: String,
+    card: Color, fg: Color, muted: Color,
+    onAdd: () -> Unit, onToggle: (String) -> Unit, onDelete: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        PageTitle("Habits", prettyDate(date), fg, muted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("YOUR ROUTINE", color = fg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("+ ADD HABIT", color = fg, fontSize = 11.sp,
+                modifier = Modifier.clickable { onAdd() })
         }
         Spacer(Modifier.height(12.dp))
-        Panel {
-            Text("Task completion", color = White, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            val fraction = if (tasks.isEmpty()) 0f else finished.toFloat() / tasks.size
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                color = Purple,
-                trackColor = Bg
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("${(fraction * 100).toInt()}% completed", color = Muted, fontSize = 12.sp)
-        }
-        Panel {
-            Text("Habit progress today", color = White, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Text("$done of $total habits completed", color = Muted, fontSize = 12.sp)
+        if (habits.isEmpty()) EmptyMessage("Add a habit to begin.", fg, muted)
+        LazyColumn {
+            items(habits) { habit ->
+                val checked = checks.contains("$date|$habit")
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(card)
+                        .clickable { onToggle(habit) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked, { onToggle(habit) })
+                    Text(habit, color = fg, modifier = Modifier.weight(1f))
+                    Text(if (checked) "DONE" else "PENDING", color = muted, fontSize = 9.sp)
+                    Text("×", color = muted, modifier = Modifier.clickable { onDelete(habit) }.padding(8.dp))
+                }
+            }
         }
     }
 }
 
 @Composable
-fun SettingsPage() {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        SectionTitle("Settings", "Your SYSTEM preferences.")
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Palette, null, tint = Purple)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Appearance", color = White, fontWeight = FontWeight.SemiBold)
-                    Text("Minimal dark • Purple accent", color = Muted, fontSize = 11.sp)
+fun NotesScreen(
+    notes: List<Note>, card: Color, fg: Color, muted: Color,
+    onAdd: () -> Unit, onEdit: (Note) -> Unit, onDelete: (Note) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        PageTitle("Notes", "Your thoughts and ideas", fg, muted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("SAVED NOTES", color = fg, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("+ NEW NOTE", color = fg, fontSize = 11.sp,
+                modifier = Modifier.clickable { onAdd() })
+        }
+        Spacer(Modifier.height(10.dp))
+        if (notes.isEmpty()) EmptyMessage("Your notes will appear here.", fg, muted)
+        LazyColumn {
+            items(notes, key = { it.id }) { note ->
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(card)
+                        .clickable { onEdit(note) }.padding(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(note.title, color = fg, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f))
+                        Text("×", color = muted, modifier = Modifier.clickable { onDelete(note) })
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(note.body, color = muted, fontSize = 12.sp, maxLines = 4)
                 }
             }
         }
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Lock, null, tint = Purple)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Offline storage", color = White, fontWeight = FontWeight.SemiBold)
-                    Text("Your tasks and notes stay on this device.", color = Muted, fontSize = 11.sp)
-                }
-            }
-        }
-        Text("SYSTEM 3.0", color = Muted, fontSize = 10.sp)
     }
 }
 
 @Composable
-fun SystemField(value: String, onChange: (String) -> Unit, hint: String) {
-    BasicTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(Bg).padding(13.dp),
-        textStyle = androidx.compose.ui.text.TextStyle(color = White, fontSize = 14.sp),
-        decorationBox = { inner ->
-            Box {
-                if (value.isEmpty()) Text(hint, color = Muted, fontSize = 13.sp)
-                inner()
+fun SettingsScreen(
+    dark: Boolean, animations: Boolean, fg: Color, muted: Color,
+    onTheme: (Boolean) -> Unit, onAnimations: (Boolean) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        PageTitle("Settings", "Make SYSTEM yours", fg, muted)
+        SettingRow("Dark appearance", "Use the dark interface", dark, fg, muted, onTheme)
+        SettingRow("Animations", "Enable page transitions", animations, fg, muted, onAnimations)
+        Spacer(Modifier.height(20.dp))
+        Text("SYSTEM 4.0", color = muted, fontSize = 11.sp, letterSpacing = 2.sp)
+        Text("Minimal. Focused. Yours.", color = fg, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("Your information is stored locally on this device.",
+            color = muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+fun SettingRow(
+    title: String, subtitle: String, checked: Boolean,
+    fg: Color, muted: Color, onChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp)
+            .clip(RoundedCornerShape(16.dp)).background(Panel).padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = fg, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = muted, fontSize = 10.sp)
+        }
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+fun EmptyMessage(message: String, fg: Color, muted: Color) {
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 25.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(message, color = muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun TaskDialog(
+    initial: Task?,
+    initialDate: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var detail by remember { mutableStateOf(initial?.detail ?: "") }
+    var date by remember { mutableStateOf(initial?.date ?: initialDate) }
+    var time by remember { mutableStateOf(initial?.time ?: "09:00") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text(if (initial == null) "New task" else "Edit task", color = White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Task title") }, singleLine = true)
+                OutlinedTextField(detail, { detail = it }, label = { Text("Description") })
+                OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
+                OutlinedTextField(time, { time = it }, label = { Text("Time") }, singleLine = true)
             }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (title.isNotBlank() && date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                    onSave(title.trim(), detail.trim(), date, time.trim())
+                }
+            }) { Text("SAVE", color = White) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = Grey) }
         }
     )
 }
 
-        
+@Composable
+fun NoteDialog(
+    initial: Note?,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var body by remember { mutableStateOf(initial?.body ?: "") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text(if (initial == null) "New note" else "Edit note", color = White) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true)
+                OutlinedTextField(body, { body = it }, label = { Text("Write your note") }, minLines = 4)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (title.isNotBlank()) onSave(title.trim(), body.trim())
+            }) { Text("SAVE", color = White) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = Grey) }
+        }
+    )
+}
