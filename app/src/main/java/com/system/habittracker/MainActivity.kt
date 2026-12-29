@@ -58,20 +58,30 @@ private fun readTasks(raw: String): List<Task> = try {
     (0 until a.length()).map {
         val o = a.getJSONObject(it)
         Task(
-            o.getLong("id"), o.getString("title"),
-            o.optString("detail"), o.getString("date"),
+            o.getLong("id"),
+            o.getString("title"),
+            o.optString("detail"),
+            o.getString("date"),
             o.optBoolean("done")
         )
     }
-} catch (_: Exception) { emptyList() }
+} catch (_: Exception) {
+    emptyList()
+}
 
 private fun readNotes(raw: String): List<Note> = try {
     val a = JSONArray(raw)
     (0 until a.length()).map {
         val o = a.getJSONObject(it)
-        Note(o.getLong("id"), o.getString("title"), o.getString("body"))
+        Note(
+            o.getLong("id"),
+            o.getString("title"),
+            o.getString("body")
+        )
     }
-} catch (_: Exception) { emptyList() }
+} catch (_: Exception) {
+    emptyList()
+}
 
 @Composable
 fun SystemApp() {
@@ -83,15 +93,18 @@ fun SystemApp() {
     var tasks by remember {
         mutableStateOf(readTasks(prefs.getString("tasks", "[]") ?: "[]"))
     }
+
     var notes by remember {
         mutableStateOf(readNotes(prefs.getString("notes", "[]") ?: "[]"))
     }
+
     var habits by remember {
         mutableStateOf(
             (prefs.getString("habits", "") ?: "")
                 .split("|").filter { it.isNotBlank() }
         )
     }
+
     var checks by remember {
         mutableStateOf(
             (prefs.getString("checks", "") ?: "")
@@ -119,9 +132,9 @@ fun SystemApp() {
     }
 
     fun save() {
-        val ta = JSONArray()
+        val taskArray = JSONArray()
         tasks.forEach {
-            ta.put(JSONObject().apply {
+            taskArray.put(JSONObject().apply {
                 put("id", it.id)
                 put("title", it.title)
                 put("detail", it.detail)
@@ -129,34 +142,42 @@ fun SystemApp() {
                 put("done", it.done)
             })
         }
-        val na = JSONArray()
+
+        val noteArray = JSONArray()
         notes.forEach {
-            na.put(JSONObject().apply {
+            noteArray.put(JSONObject().apply {
                 put("id", it.id)
                 put("title", it.title)
                 put("body", it.body)
             })
         }
+
         prefs.edit()
-            .putString("tasks", ta.toString())
-            .putString("notes", na.toString())
+            .putString("tasks", taskArray.toString())
+            .putString("notes", noteArray.toString())
             .putString("habits", habits.joinToString("|"))
             .putString("checks", checks.joinToString("|"))
             .apply()
     }
 
-    LaunchedEffect(tasks, notes, habits, checks) { save() }
+    LaunchedEffect(tasks, notes, habits, checks) {
+        save()
+    }
 
     BackHandler(
         enabled = loading || taskDialog || habitDialog ||
-            noteDialog || page != "Today"
+            noteDialog || page != "Today" || morePage != "More"
     ) {
         when {
             loading -> loading = false
             taskDialog -> taskDialog = false
             habitDialog -> habitDialog = false
             noteDialog -> noteDialog = false
-            page != "Today" -> page = "Today"
+            page == "More" && morePage != "More" -> morePage = "More"
+            page != "Today" -> {
+                page = "Today"
+                morePage = "More"
+            }
         }
     }
 
@@ -166,17 +187,29 @@ fun SystemApp() {
     val secondary = if (dark) MUTED else Color(0xFF666666)
 
     MaterialTheme(
-        colorScheme = if (dark) darkColorScheme(
-            primary = FG, background = BG, surface = CARD,
-            onPrimary = BG, onBackground = FG, onSurface = FG
-        ) else lightColorScheme(
-            primary = Color(0xFF171717), background = background,
-            surface = panel, onPrimary = Color.White,
-            onBackground = foreground, onSurface = foreground
-        )
+        colorScheme = if (dark) {
+            darkColorScheme(
+                primary = FG,
+                background = BG,
+                surface = CARD,
+                onPrimary = BG,
+                onBackground = FG,
+                onSurface = FG
+            )
+        } else {
+            lightColorScheme(
+                primary = Color(0xFF171717),
+                background = background,
+                surface = panel,
+                onPrimary = Color.White,
+                onBackground = foreground,
+                onSurface = foreground
+            )
+        }
     ) {
-        Box(Modifier.fillMaxSize().background(background)) {
-
+        Box(
+            Modifier.fillMaxSize().background(background)
+        ) {
             if (loading) {
                 Column(
                     Modifier.fillMaxSize(),
@@ -204,7 +237,11 @@ fun SystemApp() {
                         trackColor = panel
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text("INITIALIZING...", color = secondary, fontSize = 9.sp)
+                    Text(
+                        "INITIALIZING...",
+                        color = secondary,
+                        fontSize = 9.sp
+                    )
                 }
             } else {
                 Column(
@@ -213,7 +250,8 @@ fun SystemApp() {
                         .padding(horizontal = 16.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp),
+                        Modifier.fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -245,10 +283,13 @@ fun SystemApp() {
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         transitionSpec = {
                             if (animations) {
-                                (slideInHorizontally(tween(200)) { it / 8 } +
-                                    fadeIn(tween(200))) togetherWith
-                                    (slideOutHorizontally(tween(200)) { -it / 8 } +
-                                        fadeOut(tween(150)))
+                                (
+                                    slideInHorizontally(tween(200)) { it / 8 } +
+                                        fadeIn(tween(200))
+                                    ) togetherWith (
+                                    slideOutHorizontally(tween(200)) { -it / 8 } +
+                                        fadeOut(tween(150))
+                                    )
                             } else {
                                 fadeIn(tween(1)) togetherWith fadeOut(tween(1))
                             }
@@ -265,7 +306,8 @@ fun SystemApp() {
                                 },
                                 onToggle = { task ->
                                     tasks = tasks.map {
-                                        if (it.id == task.id) it.copy(done = !it.done)
+                                        if (it.id == task.id)
+                                            it.copy(done = !it.done)
                                         else it
                                     }
                                 },
@@ -274,20 +316,25 @@ fun SystemApp() {
                                     taskDialog = true
                                 },
                                 onDelete = {
-                                    tasks = tasks.filterNot { t -> t.id == it.id }
+                                    tasks = tasks.filterNot { t ->
+                                        t.id == it.id
+                                    }
                                 },
                                 onHabit = { name ->
-                                    checks = if (name in checks) checks - name
+                                    checks = if (name in checks)
+                                        checks - name
                                     else checks + name
                                 }
                             )
 
                             "Calendar" -> CalendarScreen(
-                                tasks, selectedDate, panel, foreground, secondary,
+                                tasks, selectedDate,
+                                panel, foreground, secondary,
                                 onDate = { selectedDate = it },
                                 onToggle = { task ->
                                     tasks = tasks.map {
-                                        if (it.id == task.id) it.copy(done = !it.done)
+                                        if (it.id == task.id)
+                                            it.copy(done = !it.done)
                                         else it
                                     }
                                 },
@@ -298,17 +345,20 @@ fun SystemApp() {
                             )
 
                             "Stats" -> StatsScreen(
-                                tasks, graphMode, panel, foreground, secondary,
+                                tasks, graphMode,
+                                panel, foreground, secondary,
                                 onMode = { graphMode = it }
                             )
 
                             else -> MoreScreen(
                                 morePage, habits, checks, notes,
-                                dark, animations, panel, foreground, secondary,
+                                dark, animations,
+                                panel, foreground, secondary,
                                 onSelect = { morePage = it },
                                 onHabitAdd = { habitDialog = true },
                                 onHabitToggle = { name ->
-                                    checks = if (name in checks) checks - name
+                                    checks = if (name in checks)
+                                        checks - name
                                     else checks + name
                                 },
                                 onHabitDelete = {
@@ -324,7 +374,9 @@ fun SystemApp() {
                                     noteDialog = true
                                 },
                                 onNoteDelete = {
-                                    notes = notes.filterNot { n -> n.id == it.id }
+                                    notes = notes.filterNot { n ->
+                                        n.id == it.id
+                                    }
                                 },
                                 onTheme = { dark = it },
                                 onAnimations = { animations = it }
@@ -333,8 +385,12 @@ fun SystemApp() {
                     }
 
                     Dock(
-                        page, foreground,
-                        onPage = { page = it },
+                        page,
+                        foreground,
+                        onPage = {
+                            page = it
+                            if (it == "More") morePage = "More"
+                        },
                         onAdd = {
                             editingTask = null
                             taskDialog = true
@@ -345,19 +401,28 @@ fun SystemApp() {
         }
 
         if (taskDialog) {
-            TaskEditor(editingTask, selectedDate,
+            TaskEditor(
+                editingTask,
+                selectedDate,
                 onDismiss = { taskDialog = false },
                 onSave = { title, detail, date ->
                     val old = editingTask
                     tasks = if (old == null) {
                         tasks + Task(
-                            System.currentTimeMillis(), title, detail, date
+                            System.currentTimeMillis(),
+                            title,
+                            detail,
+                            date
                         )
                     } else {
                         tasks.map {
-                            if (it.id == old.id)
-                                old.copy(title = title, detail = detail, date = date)
-                            else it
+                            if (it.id == old.id) {
+                                old.copy(
+                                    title = title,
+                                    detail = detail,
+                                    date = date
+                                )
+                            } else it
                         }
                     }
                     taskDialog = false
@@ -367,12 +432,14 @@ fun SystemApp() {
 
         if (habitDialog) {
             var name by remember { mutableStateOf("") }
+
             AlertDialog(
                 onDismissRequest = { habitDialog = false },
                 title = { Text("Create habit") },
                 text = {
                     OutlinedTextField(
-                        name, { name = it },
+                        value = name,
+                        onValueChange = { name = it },
                         label = { Text("Habit name") },
                         placeholder = { Text("e.g. Read 20 minutes") },
                         singleLine = true
@@ -380,13 +447,20 @@ fun SystemApp() {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (name.isNotBlank() && name.trim() !in habits)
+                        if (name.isNotBlank() &&
+                            name.trim() !in habits
+                        ) {
                             habits = habits + name.trim()
+                        }
                         habitDialog = false
-                    }) { Text("CREATE") }
+                    }) {
+                        Text("CREATE")
+                    }
                 },
                 dismissButton = {
-                    TextButton(onClick = { habitDialog = false }) {
+                    TextButton(onClick = {
+                        habitDialog = false
+                    }) {
                         Text("CANCEL")
                     }
                 },
@@ -395,15 +469,21 @@ fun SystemApp() {
         }
 
         if (noteDialog) {
-            NoteEditor(editingNote,
+            NoteEditor(
+                editingNote,
                 onDismiss = { noteDialog = false },
                 onSave = { title, body ->
                     val old = editingNote
                     notes = if (old == null) {
-                        notes + Note(System.currentTimeMillis(), title, body)
+                        notes + Note(
+                            System.currentTimeMillis(),
+                            title,
+                            body
+                        )
                     } else {
                         notes.map {
-                            if (it.id == old.id) old.copy(title = title, body = body)
+                            if (it.id == old.id)
+                                old.copy(title = title, body = body)
                             else it
                         }
                     }
@@ -415,9 +495,19 @@ fun SystemApp() {
 }
 
 @Composable
-fun Heading(title: String, subtitle: String, fg: Color, muted: Color) {
+fun Heading(
+    title: String,
+    subtitle: String,
+    fg: Color,
+    muted: Color
+) {
     Column(Modifier.padding(top = 8.dp, bottom = 17.dp)) {
-        Text(title, color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text(
+            title,
+            color = fg,
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold
+        )
         Text(subtitle, color = muted, fontSize = 12.sp)
     }
 }
@@ -430,13 +520,20 @@ fun PanelCard(
 ) {
     Column(
         modifier.clip(RoundedCornerShape(19.dp))
-            .background(color).padding(15.dp),
+            .background(color)
+            .padding(15.dp),
         content = content
     )
 }
 
 @Composable
-fun EmptyCard(title: String, subtitle: String, card: Color, fg: Color, muted: Color) {
+fun EmptyCard(
+    title: String,
+    subtitle: String,
+    card: Color,
+    fg: Color,
+    muted: Color
+) {
     PanelCard(card, Modifier.fillMaxWidth()) {
         Text(title, color = fg, fontWeight = FontWeight.SemiBold)
         Text(subtitle, color = muted, fontSize = 11.sp)
@@ -461,68 +558,118 @@ fun TodayScreen(
     val todays = tasks.filter { it.date == date }
     val completed = todays.count { it.done }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(11.dp)
+    ) {
         item {
             Heading("Today", "Make today count.", fg, muted)
+
             PanelCard(card, Modifier.fillMaxWidth()) {
-                Text("DAILY PROGRESS", color = muted, fontSize = 9.sp,
-                    letterSpacing = 2.sp)
+                Text(
+                    "DAILY PROGRESS",
+                    color = muted,
+                    fontSize = 9.sp,
+                    letterSpacing = 2.sp
+                )
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("$completed", color = fg, fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold)
-                    Text(" / ${todays.size} completed", color = muted,
-                        modifier = Modifier.padding(bottom = 6.dp))
+                    Text(
+                        "$completed",
+                        color = fg,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        " / ${todays.size} completed",
+                        color = muted,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
                 }
                 LinearProgressIndicator(
                     progress = {
                         if (todays.isEmpty()) 0f
                         else completed.toFloat() / todays.size
                     },
-                    modifier = Modifier.fillMaxWidth().height(5.dp)
-                        .clip(CircleShape),
-                    color = fg, trackColor = CARD2
+                    modifier = Modifier.fillMaxWidth()
+                        .height(5.dp).clip(CircleShape),
+                    color = fg,
+                    trackColor = CARD2
                 )
             }
         }
+
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Your tasks", color = fg, fontSize = 18.sp,
+                Text(
+                    "Your tasks",
+                    color = fg,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f))
-                Text("+ ADD", color = fg, fontSize = 11.sp,
-                    modifier = Modifier.clickable { onAdd() }.padding(8.dp))
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "+ ADD",
+                    color = fg,
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable { onAdd() }
+                        .padding(8.dp)
+                )
             }
         }
+
         if (todays.isEmpty()) {
             item {
-                EmptyCard("No tasks yet", "Tap Add to create your first task.",
-                    card, fg, muted)
+                EmptyCard(
+                    "No tasks yet",
+                    "Tap Add to create your first task.",
+                    card, fg, muted
+                )
             }
         } else {
-            items(todays, key = { it.id }) {
-                TaskItem(it, card, fg, muted, onToggle, onEdit, onDelete)
+            items(todays, key = { it.id }) { task ->
+                TaskItem(
+                    task, card, fg, muted,
+                    onToggle, onEdit, onDelete
+                )
             }
         }
+
         item {
-            Text("Habit checklist", color = fg, fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold)
+            Text(
+                "Habit checklist",
+                color = fg,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
+
         if (habits.isEmpty()) {
             item {
-                EmptyCard("No habits added", "Open More → Habits to add one.",
-                    card, fg, muted)
+                EmptyCard(
+                    "No habits added",
+                    "Open More → Habits to add one.",
+                    card, fg, muted
+                )
             }
         } else {
             items(habits) { name ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(card).clickable { onHabit(name) }
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(card)
+                        .clickable { onHabit(name) }
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(name, color = fg, modifier = Modifier.weight(1f))
-                    Text(if (name in checks) "DONE ✓" else "MARK",
-                        color = muted, fontSize = 10.sp)
+                    Text(
+                        name,
+                        color = fg,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (name in checks) "DONE ✓" else "MARK",
+                        color = muted,
+                        fontSize = 10.sp
+                    )
                 }
             }
         }
@@ -531,43 +678,77 @@ fun TodayScreen(
 
 @Composable
 fun TaskItem(
-    task: Task, card: Color, fg: Color, muted: Color,
-    onToggle: (Task) -> Unit, onEdit: (Task) -> Unit,
+    task: Task,
+    card: Color,
+    fg: Color,
+    muted: Color,
+    onToggle: (Task) -> Unit,
+    onEdit: (Task) -> Unit,
     onDelete: (Task) -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-            .background(card).padding(10.dp),
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(15.dp))
+            .background(card)
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(task.done, { onToggle(task) })
-        Column(Modifier.weight(1f).clickable { onEdit(task) }) {
-            Text(task.title, color = fg, fontWeight = FontWeight.SemiBold)
-            if (task.detail.isNotBlank())
+
+        Column(
+            Modifier.weight(1f).clickable { onEdit(task) }
+        ) {
+            Text(
+                task.title,
+                color = fg,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (task.detail.isNotBlank()) {
                 Text(task.detail, color = muted, fontSize = 11.sp)
+            }
             Text(task.date, color = muted, fontSize = 9.sp)
         }
-        Text("×", color = muted, fontSize = 21.sp,
-            modifier = Modifier.clickable { onDelete(task) }.padding(7.dp))
+
+        Text(
+            "×",
+            color = muted,
+            fontSize = 21.sp,
+            modifier = Modifier.clickable {
+                onDelete(task)
+            }.padding(7.dp)
+        )
     }
 }
 
 @Composable
 fun CalendarScreen(
-    tasks: List<Task>, selected: String, card: Color,
-    fg: Color, muted: Color,
+    tasks: List<Task>,
+    selected: String,
+    card: Color,
+    fg: Color,
+    muted: Color,
     onDate: (String) -> Unit,
     onToggle: (Task) -> Unit,
     onAdd: () -> Unit
 ) {
-    val base = runCatching { LocalDate.parse(selected) }.getOrDefault(LocalDate.now())
+    val base = runCatching {
+        LocalDate.parse(selected)
+    }.getOrDefault(LocalDate.now())
+
     val dates = (0..6).map {
-        base.minusDays((base.dayOfWeek.value - 1).toLong()).plusDays(it.toLong())
+        base.minusDays((base.dayOfWeek.value - 1).toLong())
+            .plusDays(it.toLong())
     }
+
     val dayTasks = tasks.filter { it.date == selected }
 
     Column {
-        Heading("Calendar", "Your schedule, organised.", fg, muted)
+        Heading(
+            "Calendar",
+            "Your schedule, organised.",
+            fg, muted
+        )
+
         Row(
             Modifier.fillMaxWidth().padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -575,36 +756,61 @@ fun CalendarScreen(
             dates.forEach { d ->
                 val key = d.toString()
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(if (key == selected) fg else card)
-                        .clickable { onDate(key) }.padding(vertical = 10.dp),
+                        .clickable { onDate(key) }
+                        .padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(d.format(DateTimeFormatter.ofPattern("EE")),
-                        color = if (key == selected) BG else muted, fontSize = 9.sp)
-                    Text("${d.dayOfMonth}",
+                    Text(
+                        d.format(DateTimeFormatter.ofPattern("EE")),
+                        color = if (key == selected) BG else muted,
+                        fontSize = 9.sp
+                    )
+                    Text(
+                        "${d.dayOfMonth}",
                         color = if (key == selected) BG else fg,
-                        fontWeight = FontWeight.Bold)
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 base.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                color = fg,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
-            Text("+ ADD", color = fg, fontSize = 11.sp,
-                modifier = Modifier.clickable { onAdd() }.padding(8.dp))
+            Text(
+                "+ ADD",
+                color = fg,
+                fontSize = 11.sp,
+                modifier = Modifier.clickable { onAdd() }
+                    .padding(8.dp)
+            )
         }
+
         Spacer(Modifier.height(8.dp))
+
         if (dayTasks.isEmpty()) {
-            EmptyCard("Nothing planned", "Add a task for this date.",
-                card, fg, muted)
+            EmptyCard(
+                "Nothing planned",
+                "Add a task for this date.",
+                card, fg, muted
+            )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(dayTasks, key = { it.id }) {
-                    TaskItem(it, card, fg, muted, onToggle, {}, {})
+                    TaskItem(
+                        it, card, fg, muted,
+                        onToggle, {}, {}
+                    )
                 }
             }
         }
@@ -613,87 +819,162 @@ fun CalendarScreen(
 
 @Composable
 fun StatsScreen(
-    tasks: List<Task>, mode: String, card: Color,
-    fg: Color, muted: Color, onMode: (String) -> Unit
+    tasks: List<Task>,
+    mode: String,
+    card: Color,
+    fg: Color,
+    muted: Color,
+    onMode: (String) -> Unit
 ) {
     val days = when (mode) {
         "Day" -> 1
         "Month" -> 30
         else -> 7
     }
-    val points = (days - 1 downTo 0).map { offset ->
-        val date = LocalDate.now().minusDays(offset.toLong()).toString()
-        tasks.count { it.date == date && it.done }.toFloat()
-    }
-    val done = tasks.count { it.done }
-    val rate = if (tasks.isEmpty()) 0 else done * 100 / tasks.size
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Heading("Statistics", "Measure your progress.", fg, muted) }
+    val points = (days - 1 downTo 0).map { offset ->
+        val date = LocalDate.now()
+            .minusDays(offset.toLong()).toString()
+        tasks.count {
+            it.date == date && it.done
+        }.toFloat()
+    }
+
+    val done = tasks.count { it.done }
+    val rate = if (tasks.isEmpty()) 0
+        else done * 100 / tasks.size
+
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Heading(
+                "Statistics",
+                "Measure your progress.",
+                fg, muted
+            )
+        }
+
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBox("DONE", "$done", card, fg, muted, Modifier.weight(1f))
-                StatBox("TOTAL", "${tasks.size}", card, fg, muted, Modifier.weight(1f))
-                StatBox("RATE", "$rate%", card, fg, muted, Modifier.weight(1f))
+                StatBox(
+                    "DONE", "$done", card, fg, muted,
+                    Modifier.weight(1f)
+                )
+                StatBox(
+                    "TOTAL", "${tasks.size}", card, fg, muted,
+                    Modifier.weight(1f)
+                )
+                StatBox(
+                    "RATE", "$rate%", card, fg, muted,
+                    Modifier.weight(1f)
+                )
             }
         }
+
         item {
             PanelCard(card, Modifier.fillMaxWidth()) {
-                Text("PROGRESS GRAPH", color = muted, fontSize = 10.sp,
-                    letterSpacing = 2.sp)
+                Text(
+                    "PROGRESS GRAPH",
+                    color = muted,
+                    fontSize = 10.sp,
+                    letterSpacing = 2.sp
+                )
+
                 Spacer(Modifier.height(12.dp))
+
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     listOf("Day", "Week", "Month").forEach { label ->
                         Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                .background(if (mode == label) fg else CARD2)
-                                .clickable { onMode(label) }.padding(9.dp),
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (mode == label) fg else CARD2
+                                )
+                                .clickable { onMode(label) }
+                                .padding(9.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(label,
+                            Text(
+                                label,
                                 color = if (mode == label) BG else fg,
-                                fontSize = 11.sp)
+                                fontSize = 11.sp
+                            )
                         }
                     }
                 }
+
                 Spacer(Modifier.height(18.dp))
-                Canvas(Modifier.fillMaxWidth().height(155.dp)) {
-                    val max = (points.maxOrNull() ?: 1f).coerceAtLeast(1f)
+
+                Canvas(
+                    Modifier.fillMaxWidth().height(155.dp)
+                ) {
+                    val max = (points.maxOrNull() ?: 1f)
+                        .coerceAtLeast(1f)
+
                     val step = if (points.size > 1)
-                        size.width / (points.size - 1) else 0f
-                    val coords = points.mapIndexed { i, v ->
+                        size.width / (points.size - 1)
+                    else 0f
+
+                    val coords = points.mapIndexed { i, value ->
                         Offset(
                             i * step,
-                            size.height - (v / max) * (size.height - 10.dp.toPx())
+                            size.height -
+                                (value / max) *
+                                (size.height - 10.dp.toPx())
                         )
                     }
+
                     for (i in 0 until coords.lastIndex) {
-                        drawLine(fg, coords[i], coords[i + 1], 3.dp.toPx())
+                        drawLine(
+                            fg,
+                            coords[i],
+                            coords[i + 1],
+                            3.dp.toPx()
+                        )
                     }
+
                     coords.forEach {
                         drawCircle(fg, 4.dp.toPx(), it)
                     }
                 }
+
                 Text(
                     when (mode) {
                         "Day" -> "TODAY"
                         "Month" -> "LAST 30 DAYS"
                         else -> "LAST 7 DAYS"
                     },
-                    color = muted, fontSize = 9.sp
+                    color = muted,
+                    fontSize = 9.sp
                 )
-                Text("Completed tasks per day", color = muted, fontSize = 11.sp)
+
+                Text(
+                    "Completed tasks per day",
+                    color = muted,
+                    fontSize = 11.sp
+                )
             }
         }
+
         item {
             PanelCard(card, Modifier.fillMaxWidth()) {
-                Text("ALL-TIME COMPLETION", color = muted, fontSize = 10.sp)
-                Text("$rate%", color = fg, fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold)
+                Text(
+                    "ALL-TIME COMPLETION",
+                    color = muted,
+                    fontSize = 10.sp
+                )
+                Text(
+                    "$rate%",
+                    color = fg,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 LinearProgressIndicator(
                     progress = { rate / 100f },
                     modifier = Modifier.fillMaxWidth().height(5.dp),
-                    color = fg, trackColor = CARD2
+                    color = fg,
+                    trackColor = CARD2
                 )
             }
         }
@@ -702,13 +983,25 @@ fun StatsScreen(
 
 @Composable
 fun StatBox(
-    title: String, value: String, card: Color,
-    fg: Color, muted: Color, modifier: Modifier
+    title: String,
+    value: String,
+    card: Color,
+    fg: Color,
+    muted: Color,
+    modifier: Modifier
 ) {
-    Column(modifier.clip(RoundedCornerShape(14.dp))
-        .background(card).padding(11.dp)) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp))
+            .background(card)
+            .padding(11.dp)
+    ) {
         Text(title, color = muted, fontSize = 8.sp)
-        Text(value, color = fg, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text(
+            value,
+            color = fg,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -735,21 +1028,37 @@ fun MoreScreen(
 ) {
     if (section == "More") {
         Column {
-            Heading("More", "Your personal workspace.", fg, muted)
+            Heading(
+                "More",
+                "Your personal workspace.",
+                fg, muted
+            )
+
             listOf(
                 "Habits" to "Build consistent routines",
                 "Notes" to "Capture thoughts and ideas",
                 "Settings" to "Customise your SYSTEM"
             ).forEach { (name, description) ->
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(17.dp)).background(card)
-                        .clickable { onSelect(name) }.padding(16.dp),
+                    Modifier.fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(card)
+                        .clickable { onSelect(name) }
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(name, color = fg, fontWeight = FontWeight.SemiBold)
-                        Text(description, color = muted, fontSize = 11.sp)
+                        Text(
+                            name,
+                            color = fg,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            description,
+                            color = muted,
+                            fontSize = 11.sp
+                        )
                     }
                     Text("›", color = fg, fontSize = 24.sp)
                 }
@@ -758,39 +1067,80 @@ fun MoreScreen(
     } else {
         Column {
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 15.dp),
+                Modifier.fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("‹", color = fg, fontSize = 27.sp,
-                    modifier = Modifier.clickable { onSelect("More") }.padding(end = 12.dp))
+                Text(
+                    "‹",
+                    color = fg,
+                    fontSize = 27.sp,
+                    modifier = Modifier.clickable {
+                        onSelect("More")
+                    }.padding(end = 12.dp)
+                )
+
                 Column {
-                    Text(section, color = fg, fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold)
-                    Text("SYSTEM workspace", color = muted, fontSize = 11.sp)
+                    Text(
+                        section,
+                        color = fg,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "SYSTEM workspace",
+                        color = muted,
+                        fontSize = 11.sp
+                    )
                 }
             }
 
             when (section) {
                 "Habits" -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${checks.size} completed", color = muted,
-                            modifier = Modifier.weight(1f))
-                        Text("+ ADD HABIT", color = fg, fontSize = 10.sp,
-                            modifier = Modifier.clickable { onHabitAdd() }.padding(8.dp))
+                        Text(
+                            "${checks.size} completed",
+                            color = muted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "+ ADD HABIT",
+                            color = fg,
+                            fontSize = 10.sp,
+                            modifier = Modifier.clickable {
+                                onHabitAdd()
+                            }.padding(8.dp)
+                        )
                     }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
                         items(habits) { name ->
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                    .background(card).padding(10.dp),
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(card)
+                                    .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Checkbox(name in checks, { onHabitToggle(name) })
-                                Text(name, color = fg, modifier = Modifier.weight(1f))
-                                Text("×", color = muted, fontSize = 20.sp,
+                                Checkbox(
+                                    name in checks,
+                                    { onHabitToggle(name) }
+                                )
+                                Text(
+                                    name,
+                                    color = fg,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "×",
+                                    color = muted,
+                                    fontSize = 20.sp,
                                     modifier = Modifier.clickable {
                                         onHabitDelete(name)
-                                    }.padding(6.dp))
+                                    }.padding(6.dp)
+                                )
                             }
                         }
                     }
@@ -798,27 +1148,54 @@ fun MoreScreen(
 
                 "Notes" -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${notes.size} notes", color = muted,
-                            modifier = Modifier.weight(1f))
-                        Text("+ NEW NOTE", color = fg, fontSize = 10.sp,
-                            modifier = Modifier.clickable { onNoteAdd() }.padding(8.dp))
+                        Text(
+                            "${notes.size} notes",
+                            color = muted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "+ NEW NOTE",
+                            color = fg,
+                            fontSize = 10.sp,
+                            modifier = Modifier.clickable {
+                                onNoteAdd()
+                            }.padding(8.dp)
+                        )
                     }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
                         items(notes, key = { it.id }) { note ->
                             PanelCard(card, Modifier.fillMaxWidth()) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f).clickable {
-                                        onNoteEdit(note)
-                                    }) {
-                                        Text(note.title, color = fg,
-                                            fontWeight = FontWeight.SemiBold)
-                                        Text(note.body, color = muted, fontSize = 11.sp,
-                                            maxLines = 3)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        Modifier.weight(1f).clickable {
+                                            onNoteEdit(note)
+                                        }
+                                    ) {
+                                        Text(
+                                            note.title,
+                                            color = fg,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            note.body,
+                                            color = muted,
+                                            fontSize = 11.sp,
+                                            maxLines = 3
+                                        )
                                     }
-                                    Text("×", color = muted,
+
+                                    Text(
+                                        "×",
+                                        color = muted,
                                         modifier = Modifier.clickable {
                                             onNoteDelete(note)
-                                        }.padding(8.dp))
+                                        }.padding(8.dp)
+                                    )
                                 }
                             }
                         }
@@ -827,25 +1204,46 @@ fun MoreScreen(
 
                 "Settings" -> {
                     PanelCard(card, Modifier.fillMaxWidth()) {
-                        Text("APPEARANCE", color = muted, fontSize = 10.sp)
+                        Text(
+                            "APPEARANCE",
+                            color = muted,
+                            fontSize = 10.sp
+                        )
+
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Dark theme", color = fg,
-                                modifier = Modifier.weight(1f))
+                            Text(
+                                "Dark theme",
+                                color = fg,
+                                modifier = Modifier.weight(1f)
+                            )
                             Switch(dark, onTheme)
                         }
+
                         HorizontalDivider(color = CARD2)
+
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Page animations", color = fg,
-                                modifier = Modifier.weight(1f))
+                            Text(
+                                "Page animations",
+                                color = fg,
+                                modifier = Modifier.weight(1f)
+                            )
                             Switch(animations, onAnimations)
                         }
                     }
+
                     Spacer(Modifier.height(12.dp))
+
                     PanelCard(card, Modifier.fillMaxWidth()) {
-                        Text("SYSTEM 4.2", color = fg,
-                            fontWeight = FontWeight.Bold)
-                        Text("Minimal. Monochrome. Yours.",
-                            color = muted, fontSize = 11.sp)
+                        Text(
+                            "SYSTEM 4.2",
+                            color = fg,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Minimal. Monochrome. Yours.",
+                            color = muted,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
@@ -855,11 +1253,12 @@ fun MoreScreen(
 
 @Composable
 fun Dock(
-    page: String, fg: Color,
+    page: String,
+    fg: Color,
     onPage: (String) -> Unit,
     onAdd: () -> Unit
 ) {
-    val items = listOf(
+    val dockItems = listOf(
         "Today" to "⌂",
         "Calendar" to "▦",
         "Stats" to "◫",
@@ -880,13 +1279,20 @@ fun Dock(
                     )
                 )
             )
-            .border(1.dp, Color(0xFF555555), RoundedCornerShape(25.dp))
+            .border(
+                1.dp,
+                Color(0xFF555555),
+                RoundedCornerShape(25.dp)
+            )
             .padding(horizontal = 5.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        items.take(2).forEach { (name, symbol) ->
-            DockItem(name, symbol, page, onPage)
+        dockItems.take(2).forEach { (name, symbol) ->
+            DockItem(
+                name, symbol, page, onPage,
+                Modifier.weight(1f)
+            )
         }
 
         Box(
@@ -894,22 +1300,33 @@ fun Dock(
             contentAlignment = Alignment.Center
         ) {
             Box(
-                Modifier.size(43.dp).clip(CircleShape)
+                Modifier.size(43.dp)
+                    .clip(CircleShape)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.White, Color(0xFF999999))
+                            listOf(
+                                Color.White,
+                                Color(0xFF999999)
+                            )
                         )
                     )
                     .clickable { onAdd() },
                 contentAlignment = Alignment.Center
             ) {
-                Text("+", color = Black, fontSize = 28.sp,
-                    fontWeight = FontWeight.Light)
+                Text(
+                    "+",
+                    color = Color.Black,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Light
+                )
             }
         }
 
-        items.drop(2).forEach { (name, symbol) ->
-            DockItem(name, symbol, page, onPage)
+        dockItems.drop(2).forEach { (name, symbol) ->
+            DockItem(
+                name, symbol, page, onPage,
+                Modifier.weight(1f)
+            )
         }
     }
 }
@@ -919,10 +1336,11 @@ fun DockItem(
     name: String,
     symbol: String,
     page: String,
-    onPage: (String) -> Unit
+    onPage: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        Modifier.weight(1f).clickable { onPage(name) }
+        modifier.clickable { onPage(name) }
             .padding(vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -946,9 +1364,15 @@ fun TaskEditor(
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit
 ) {
-    var title by remember(task) { mutableStateOf(task?.title ?: "") }
-    var detail by remember(task) { mutableStateOf(task?.detail ?: "") }
-    var date by remember(task) { mutableStateOf(task?.date ?: defaultDate) }
+    var title by remember(task) {
+        mutableStateOf(task?.title ?: "")
+    }
+    var detail by remember(task) {
+        mutableStateOf(task?.detail ?: "")
+    }
+    var date by remember(task) {
+        mutableStateOf(task?.date ?: defaultDate)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -956,26 +1380,45 @@ fun TaskEditor(
         containerColor = CARD,
         title = {
             Column {
-                Text(if (task == null) "New task" else "Edit task",
-                    color = FG, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("Plan your next move.", color = MUTED, fontSize = 11.sp)
+                Text(
+                    if (task == null) "New task" else "Edit task",
+                    color = FG,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Plan your next move.",
+                    color = MUTED,
+                    fontSize = 11.sp
+                )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
-                    title, { title = it },
+                    value = title,
+                    onValueChange = { title = it },
                     label = { Text("Task title") },
-                    placeholder = { Text("What needs to be done?") },
+                    placeholder = {
+                        Text("What needs to be done?")
+                    },
                     singleLine = true
                 )
+
                 OutlinedTextField(
-                    detail, { detail = it },
+                    value = detail,
+                    onValueChange = { detail = it },
                     label = { Text("Description") },
-                    placeholder = { Text("Add some details...") }
+                    placeholder = {
+                        Text("Add some details...")
+                    }
                 )
+
                 OutlinedTextField(
-                    date, { date = it },
+                    value = date,
+                    onValueChange = { date = it },
                     label = { Text("Date") },
                     placeholder = { Text("YYYY-MM-DD") },
                     singleLine = true
@@ -986,17 +1429,30 @@ fun TaskEditor(
             Button(
                 onClick = {
                     if (title.isNotBlank() &&
-                        runCatching { LocalDate.parse(date) }.isSuccess
-                    ) onSave(title.trim(), detail.trim(), date)
+                        runCatching {
+                            LocalDate.parse(date)
+                        }.isSuccess
+                    ) {
+                        onSave(
+                            title.trim(),
+                            detail.trim(),
+                            date
+                        )
+                    }
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FG, contentColor = BG
+                    containerColor = FG,
+                    contentColor = BG
                 )
-            ) { Text("SAVE TASK") }
+            ) {
+                Text("SAVE TASK")
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("CANCEL", color = MUTED) }
+            TextButton(onClick = onDismiss) {
+                Text("CANCEL", color = MUTED)
+            }
         }
     )
 }
@@ -1007,33 +1463,60 @@ fun NoteEditor(
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit
 ) {
-    var title by remember(note) { mutableStateOf(note?.title ?: "") }
-    var body by remember(note) { mutableStateOf(note?.body ?: "") }
+    var title by remember(note) {
+        mutableStateOf(note?.title ?: "")
+    }
+    var body by remember(note) {
+        mutableStateOf(note?.body ?: "")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CARD,
-        title = { Text(if (note == null) "New note" else "Edit note", color = FG) },
+        title = {
+            Text(
+                if (note == null) "New note" else "Edit note",
+                color = FG
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                OutlinedTextField(title, { title = it },
-                    label = { Text("Title") }, singleLine = true)
-                OutlinedTextField(body, { body = it },
-                    label = { Text("Your thoughts") }, minLines = 4)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Title") },
+                    singleLine = true
+                )
+
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text("Your thoughts") },
+                    minLines = 4
+                )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    if (title.isNotBlank()) onSave(title.trim(), body.trim())
+                    if (title.isNotBlank()) {
+                        onSave(title.trim(), body.trim())
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FG, contentColor = BG
+                    containerColor = FG,
+                    contentColor = BG
                 )
-            ) { Text("SAVE NOTE") }
+            ) {
+                Text("SAVE NOTE")
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("CANCEL", color = MUTED) }
+            TextButton(onClick = onDismiss) {
+                Text("CANCEL", color = MUTED)
+            }
         }
     )
 }
