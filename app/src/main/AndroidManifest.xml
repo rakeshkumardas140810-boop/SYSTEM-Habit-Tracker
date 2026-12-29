@@ -1,6 +1,8 @@
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
+        android:icon="@drawable/system_icon"
+android:roundIcon="@drawable/system_icon"
         android:allowBackup="true"
         android:label="SYSTEM"
         android:supportsRtl="true"
