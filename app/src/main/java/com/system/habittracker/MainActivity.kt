@@ -5,50 +5,41 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private val BG = Color(0xFF090909)
-private val CARD = Color(0xFF191919)
-private val CARD2 = Color(0xFF292929)
-private val FG = Color(0xFFF4F4F4)
-private val MUTED = Color(0xFF929292)
-
-data class Task(
-    val id: Long,
-    val title: String,
-    val detail: String,
-    val date: String,
-    val done: Boolean = false
-)
-
-data class Note(
-    val id: Long,
-    val title: String,
-    val body: String
-)
+// ----------------------------------------------------
+// SYSTEM 4.4
+// ----------------------------------------------------
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,1932 +50,2150 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun today() = LocalDate.now().toString()
+// ----------------------------------------------------
+// DATA MODELS
+// ----------------------------------------------------
 
-private fun readTasks(raw: String): List<Task> = try {
-    val a = JSONArray(raw)
-    (0 until a.length()).map {
-        val o = a.getJSONObject(it)
-        Task(
-            o.getLong("id"),
-            o.getString("title"),
-            o.optString("detail"),
-            o.getString("date"),
-            o.optBoolean("done")
+data class SystemTask(
+    val id: Long,
+    val title: String,
+    val detail: String,
+    val done: Boolean = false
+)
+
+data class SystemHabit(
+    val id: Long,
+    val title: String,
+    val color: Long,
+    val checks: Set<String> = emptySet()
+)
+
+data class SystemNote(
+    val id: Long,
+    val title: String,
+    val content: String,
+    val pinned: Boolean = false
+)
+
+// ----------------------------------------------------
+// COLOUR PALETTES
+// ----------------------------------------------------
+
+data class SystemPalette(
+    val name: String,
+    val background: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val accent: Color,
+    val secondary: Color,
+    val text: Color,
+    val muted: Color
+)
+
+val palettes = listOf(
+    SystemPalette(
+        "Sage & Cream",
+        Color(0xFFEDE8DC),
+        Color(0xFFF8F5ED),
+        Color(0xFFDEDCCF),
+        Color(0xFFA5B99A),
+        Color(0xFF829AAB),
+        Color(0xFF26352F),
+        Color(0xFF777D72)
+    ),
+    SystemPalette(
+        "Lavender Mist",
+        Color(0xFFF0EDF5),
+        Color(0xFFFAF8FC),
+        Color(0xFFE2DCEB),
+        Color(0xFFB9A9D5),
+        Color(0xFFD6BFD0),
+        Color(0xFF292638),
+        Color(0xFF817A8C)
+    ),
+    SystemPalette(
+        "Mocha & Sand",
+        Color(0xFFF1E7D8),
+        Color(0xFFFAF5ED),
+        Color(0xFFE3D6C6),
+        Color(0xFFB79B7D),
+        Color(0xFF8E9A83),
+        Color(0xFF332820),
+        Color(0xFF82776C)
+    ),
+    SystemPalette(
+        "Ocean Blue",
+        Color(0xFFE8EFF2),
+        Color(0xFFF7FAFB),
+        Color(0xFFD6E2E8),
+        Color(0xFF8EAFBF),
+        Color(0xFFB5C9D4),
+        Color(0xFF1E2C38),
+        Color(0xFF71818B)
+    ),
+    SystemPalette(
+        "Rose & Dust",
+        Color(0xFFF3E9E8),
+        Color(0xFFFCF7F7),
+        Color(0xFFE8D9DA),
+        Color(0xFFC99DA5),
+        Color(0xFFD9B9AD),
+        Color(0xFF382A30),
+        Color(0xFF89777D)
+    ),
+    SystemPalette(
+        "Forest & Moss",
+        Color(0xFFE8EBDD),
+        Color(0xFFF6F8F0),
+        Color(0xFFD9DFCD),
+        Color(0xFF8FA58A),
+        Color(0xFFB5B18B),
+        Color(0xFF202E27),
+        Color(0xFF737D70)
+    ),
+    SystemPalette(
+        "Monochrome",
+        Color(0xFFF0F0EE),
+        Color(0xFFFAFAF9),
+        Color(0xFFDDDDDA),
+        Color(0xFF777777),
+        Color(0xFFBDBDBD),
+        Color(0xFF202020),
+        Color(0xFF777777)
+    ),
+    SystemPalette(
+        "Midnight Neon",
+        Color(0xFFE9EAF2),
+        Color(0xFFF7F7FC),
+        Color(0xFFDADCE8),
+        Color(0xFFA99AFF),
+        Color(0xFF7DCFC5),
+        Color(0xFF20202D),
+        Color(0xFF77788C)
+    ),
+    SystemPalette(
+        "Terracotta",
+        Color(0xFFF1E5D9),
+        Color(0xFFFAF5EF),
+        Color(0xFFE7D5C6),
+        Color(0xFFC47F62),
+        Color(0xFFD7A58B),
+        Color(0xFF382820),
+        Color(0xFF88776B)
+    ),
+    SystemPalette(
+        "Olive Luxury",
+        Color(0xFFEEEBDD),
+        Color(0xFFF9F7EF),
+        Color(0xFFDFDCCB),
+        Color(0xFFA3A078),
+        Color(0xFFC5B88D),
+        Color(0xFF292B20),
+        Color(0xFF777765)
+    ),
+    SystemPalette(
+        "Powder Blue",
+        Color(0xFFEDF2F7),
+        Color(0xFFF9FBFD),
+        Color(0xFFDCE6EF),
+        Color(0xFFA8C3DD),
+        Color(0xFFC8D9E9),
+        Color(0xFF25313D),
+        Color(0xFF758493)
+    ),
+    SystemPalette(
+        "Emerald",
+        Color(0xFFE7EEE9),
+        Color(0xFFF7FAF8),
+        Color(0xFFD5E3DA),
+        Color(0xFF6EAA91),
+        Color(0xFFA5C6B4),
+        Color(0xFF192C27),
+        Color(0xFF70867C)
+    )
+)
+
+data class AppColors(
+    val background: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val accent: Color,
+    val secondary: Color,
+    val text: Color,
+    val muted: Color
+)
+
+fun paletteColors(p: SystemPalette, dark: Boolean): AppColors {
+    return if (dark) {
+        AppColors(
+            Color(0xFF171916),
+            Color(0xFF242721),
+            Color(0xFF30352D),
+            p.accent,
+            p.secondary,
+            Color(0xFFF1F0E9),
+            Color(0xFFA5A69C)
+        )
+    } else {
+        AppColors(
+            p.background,
+            p.surface,
+            p.surfaceAlt,
+            p.accent,
+            p.secondary,
+            p.text,
+            p.muted
         )
     }
-} catch (_: Exception) {
-    emptyList()
 }
 
-private fun readNotes(raw: String): List<Note> = try {
-    val a = JSONArray(raw)
-    (0 until a.length()).map {
-        val o = a.getJSONObject(it)
-        Note(
-            o.getLong("id"),
-            o.getString("title"),
-            o.getString("body")
+// ----------------------------------------------------
+// LOCAL STORAGE
+// ----------------------------------------------------
+
+private const val PREFS = "system_44_storage"
+
+fun saveData(
+    context: android.content.Context,
+    tasks: List<SystemTask>,
+    habits: List<SystemHabit>,
+    notes: List<SystemNote>,
+    palette: Int,
+    dark: Boolean
+) {
+    val taskArray = JSONArray()
+    tasks.forEach {
+        taskArray.put(
+            JSONObject().apply {
+                put("id", it.id)
+                put("title", it.title)
+                put("detail", it.detail)
+                put("done", it.done)
+            }
         )
     }
-} catch (_: Exception) {
-    emptyList()
+
+    val habitArray = JSONArray()
+    habits.forEach {
+        val checks = JSONArray()
+        it.checks.forEach { date -> checks.put(date) }
+
+        habitArray.put(
+            JSONObject().apply {
+                put("id", it.id)
+                put("title", it.title)
+                put("color", it.color)
+                put("checks", checks)
+            }
+        )
+    }
+
+    val noteArray = JSONArray()
+    notes.forEach {
+        noteArray.put(
+            JSONObject().apply {
+                put("id", it.id)
+                put("title", it.title)
+                put("content", it.content)
+                put("pinned", it.pinned)
+            }
+        )
+    }
+
+    context.getSharedPreferences(PREFS, 0)
+        .edit()
+        .putString("tasks", taskArray.toString())
+        .putString("habits", habitArray.toString())
+        .putString("notes", noteArray.toString())
+        .putInt("palette", palette)
+        .putBoolean("dark", dark)
+        .apply()
 }
+
+fun loadTasks(context: android.content.Context): List<SystemTask> {
+    return try {
+        val raw = context.getSharedPreferences(PREFS, 0)
+            .getString("tasks", "[]") ?: "[]"
+        val array = JSONArray(raw)
+        List(array.length()) { i ->
+            val o = array.getJSONObject(i)
+            SystemTask(
+                o.getLong("id"),
+                o.getString("title"),
+                o.optString("detail"),
+                o.optBoolean("done")
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+fun loadHabits(context: android.content.Context): List<SystemHabit> {
+    return try {
+        val raw = context.getSharedPreferences(PREFS, 0)
+            .getString("habits", "[]") ?: "[]"
+        val array = JSONArray(raw)
+        List(array.length()) { i ->
+            val o = array.getJSONObject(i)
+            val checksArray = o.optJSONArray("checks") ?: JSONArray()
+            val checks = mutableSetOf<String>()
+            for (j in 0 until checksArray.length()) {
+                checks.add(checksArray.getString(j))
+            }
+            SystemHabit(
+                o.getLong("id"),
+                o.getString("title"),
+                o.getLong("color"),
+                checks
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+fun loadNotes(context: android.content.Context): List<SystemNote> {
+    return try {
+        val raw = context.getSharedPreferences(PREFS, 0)
+            .getString("notes", "[]") ?: "[]"
+        val array = JSONArray(raw)
+        List(array.length()) { i ->
+            val o = array.getJSONObject(i)
+            SystemNote(
+                o.getLong("id"),
+                o.getString("title"),
+                o.optString("content"),
+                o.optBoolean("pinned")
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+// ----------------------------------------------------
+// MAIN APP
+// ----------------------------------------------------
 
 @Composable
 fun SystemApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember {
-        context.getSharedPreferences("system_42", 0)
+        context.getSharedPreferences(PREFS, 0)
     }
 
-    var tasks by remember {
-        mutableStateOf(
-            readTasks(prefs.getString("tasks", "[]") ?: "[]")
+    val tasks = remember {
+        mutableStateListOf<SystemTask>().apply {
+            addAll(loadTasks(context))
+        }
+    }
+
+    val habits = remember {
+        mutableStateListOf<SystemHabit>().apply {
+            addAll(loadHabits(context))
+        }
+    }
+
+    val notes = remember {
+        mutableStateListOf<SystemNote>().apply {
+            addAll(loadNotes(context))
+        }
+    }
+
+    var paletteIndex by remember {
+        mutableIntStateOf(
+            prefs.getInt("palette", 0).coerceIn(0, palettes.lastIndex)
         )
     }
 
-    var notes by remember {
-        mutableStateOf(
-            readNotes(prefs.getString("notes", "[]") ?: "[]")
-        )
-    }
-
-    var habits by remember {
-        mutableStateOf(
-            (prefs.getString("habits", "") ?: "")
-                .split("|").filter { it.isNotBlank() }
-        )
-    }
-
-    var checks by remember {
-        mutableStateOf(
-            (prefs.getString("checks", "") ?: "")
-                .split("|").filter { it.isNotBlank() }.toSet()
-        )
+    var dark by remember {
+        mutableStateOf(prefs.getBoolean("dark", false))
     }
 
     var page by remember { mutableStateOf("Today") }
-    var morePage by remember { mutableStateOf("More") }
-    var selectedDate by remember { mutableStateOf(today()) }
-    var graphMode by remember { mutableStateOf("Week") }
-    var dark by remember { mutableStateOf(true) }
-    var animations by remember { mutableStateOf(true) }
+    var showAddMenu by remember { mutableStateOf(false) }
+    var showTaskEditor by remember { mutableStateOf(false) }
+    var showHabitEditor by remember { mutableStateOf(false) }
+    var showNoteEditor by remember { mutableStateOf(false) }
 
-    var loading by remember { mutableStateOf(true) }
-    var taskDialog by remember { mutableStateOf(false) }
-    var habitDialog by remember { mutableStateOf(false) }
-    var noteDialog by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<SystemTask?>(null) }
+    var editingHabit by remember { mutableStateOf<SystemHabit?>(null) }
+    var editingNote by remember { mutableStateOf<SystemNote?>(null) }
 
-    var editingTask by remember { mutableStateOf<Task?>(null) }
-    var editingNote by remember { mutableStateOf<Note?>(null) }
-
-    LaunchedEffect(Unit) {
-        delay(1500)
-        loading = false
-    }
+    val colors = paletteColors(palettes[paletteIndex], dark)
 
     fun save() {
-        val taskArray = JSONArray()
-
-        tasks.forEach {
-            taskArray.put(JSONObject().apply {
-                put("id", it.id)
-                put("title", it.title)
-                put("detail", it.detail)
-                put("date", it.date)
-                put("done", it.done)
-            })
-        }
-
-        val noteArray = JSONArray()
-
-        notes.forEach {
-            noteArray.put(JSONObject().apply {
-                put("id", it.id)
-                put("title", it.title)
-                put("body", it.body)
-            })
-        }
-
-        prefs.edit()
-            .putString("tasks", taskArray.toString())
-            .putString("notes", noteArray.toString())
-            .putString("habits", habits.joinToString("|"))
-            .putString("checks", checks.joinToString("|"))
-            .apply()
+        saveData(
+            context,
+            tasks.toList(),
+            habits.toList(),
+            notes.toList(),
+            paletteIndex,
+            dark
+        )
     }
 
-    LaunchedEffect(tasks, notes, habits, checks) {
-        save()
-    }
-
-    BackHandler(
-        enabled = loading || taskDialog || habitDialog ||
-            noteDialog || page != "Today" || morePage != "More"
-    ) {
-        when {
-            loading -> loading = false
-            taskDialog -> taskDialog = false
-            habitDialog -> habitDialog = false
-            noteDialog -> noteDialog = false
-
-            page == "More" && morePage != "More" -> {
-                morePage = "More"
-            }
-
-            page != "Today" -> {
-                page = "Today"
-                morePage = "More"
-            }
+    BackHandler(enabled = page != "Today") {
+        page = when (page) {
+            "Habits", "Notes", "Settings" -> "More"
+            else -> "Today"
         }
     }
-
-    val background = if (dark) BG else Color(0xFFF1F1F1)
-    val foreground = if (dark) FG else Color(0xFF171717)
-    val panel = if (dark) CARD else Color.White
-    val secondary = if (dark) MUTED else Color(0xFF666666)
 
     MaterialTheme(
-        colorScheme = if (dark) {
-            darkColorScheme(
-                primary = FG,
-                background = BG,
-                surface = CARD,
-                onPrimary = BG,
-                onBackground = FG,
-                onSurface = FG
-            )
-        } else {
-            lightColorScheme(
-                primary = Color(0xFF171717),
-                background = background,
-                surface = panel,
-                onPrimary = Color.White,
-                onBackground = foreground,
-                onSurface = foreground
-            )
-        }
+        colorScheme = if (dark) darkColorScheme(
+            background = colors.background,
+            surface = colors.surface,
+            primary = colors.accent,
+            onBackground = colors.text,
+            onSurface = colors.text
+        ) else lightColorScheme(
+            background = colors.background,
+            surface = colors.surface,
+            primary = colors.accent,
+            onBackground = colors.text,
+            onSurface = colors.text
+        )
     ) {
-        Box(
-            Modifier.fillMaxSize().background(background)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
         ) {
-            if (loading) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        "SYSTEM.",
-                        color = foreground,
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 5.sp
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    Text(
-                        "YOUR SPACE. YOUR SYSTEM.",
-                        color = secondary,
-                        fontSize = 9.sp,
-                        letterSpacing = 2.sp
-                    )
-
-                    Spacer(Modifier.height(32.dp))
-
-                    LinearProgressIndicator(
-                        modifier = Modifier.width(130.dp).height(3.dp),
-                        color = foreground,
-                        trackColor = panel
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
-                    Text(
-                        "INITIALIZING...",
-                        color = secondary,
-                        fontSize = 9.sp
-                    )
-                }
-            } else {
-                Column(
-                    Modifier.fillMaxSize()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "SYSTEM",
-                                color = foreground,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 3.sp
-                            )
-
-                            Text(
-                                "YOUR SPACE. YOUR SYSTEM.",
-                                color = secondary,
-                                fontSize = 8.sp,
-                                letterSpacing = 1.5.sp
-                            )
-                        }
-
-                        Text(
-                            LocalDate.now().format(
-                                DateTimeFormatter.ofPattern("dd MMM")
-                            ),
-                            color = secondary,
-                            fontSize = 11.sp
-                        )
-                    }
-
-                    AnimatedContent(
-                        targetState = page,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        transitionSpec = {
-                            if (animations) {
-                                (
-                                    slideInHorizontally(
-                                        tween(200)
-                                    ) { it / 8 } + fadeIn(tween(200))
-                                ) togetherWith (
-                                    slideOutHorizontally(
-                                        tween(200)
-                                    ) { -it / 8 } + fadeOut(tween(150))
-                                )
-                            } else {
-                                fadeIn(tween(1)) togetherWith
-                                    fadeOut(tween(1))
-                            }
-                        },
-                        label = "system-page"
-                    ) { current ->
-
-                        when (current) {
-                            "Today" -> TodayScreen(
-                                tasks, habits, checks, selectedDate,
-                                panel, foreground, secondary,
-
-                                onAdd = {
-                                    editingTask = null
-                                    taskDialog = true
-                                },
-
-                                onToggle = { task ->
-                                    tasks = tasks.map {
-                                        if (it.id == task.id)
-                                            it.copy(done = !it.done)
-                                        else it
-                                    }
-                                },
-
-                                onEdit = {
-                                    editingTask = it
-                                    taskDialog = true
-                                },
-
-                                onDelete = {
-                                    tasks = tasks.filterNot { t ->
-                                        t.id == it.id
-                                    }
-                                },
-
-                                onHabit = { name ->
-                                    checks = if (name in checks)
-                                        checks - name
-                                    else checks + name
-                                }
-                            )
-
-                            "Calendar" -> CalendarScreen(
-                                tasks, selectedDate,
-                                panel, foreground, secondary,
-
-                                onDate = {
-                                    selectedDate = it
-                                },
-
-                                onToggle = { task ->
-                                    tasks = tasks.map {
-                                        if (it.id == task.id)
-                                            it.copy(done = !it.done)
-                                        else it
-                                    }
-                                },
-
-                                onAdd = {
-                                    editingTask = null
-                                    taskDialog = true
-                                }
-                            )
-
-                            "Stats" -> StatsScreen(
-                                tasks, graphMode,
-                                panel, foreground, secondary,
-                                onMode = {
-                                    graphMode = it
-                                }
-                            )
-
-                            else -> MoreScreen(
-                                morePage, habits, checks, notes,
-                                dark, animations,
-                                panel, foreground, secondary,
-
-                                onSelect = {
-                                    morePage = it
-                                },
-
-                                onHabitAdd = {
-                                    habitDialog = true
-                                },
-
-                                onHabitToggle = { name ->
-                                    checks = if (name in checks)
-                                        checks - name
-                                    else checks + name
-                                },
-
-                                onHabitDelete = {
-                                    habits = habits - it
-                                    checks = checks - it
-                                },
-
-                                onNoteAdd = {
-                                    editingNote = null
-                                    noteDialog = true
-                                },
-
-                                onNoteEdit = {
-                                    editingNote = it
-                                    noteDialog = true
-                                },
-
-                                onNoteDelete = {
-                                    notes = notes.filterNot { n ->
-                                        n.id == it.id
-                                    }
-                                },
-
-                                onTheme = {
-                                    dark = it
-                                },
-
-                                onAnimations = {
-                                    animations = it
-                                }
-                            )
-                        }
-                    }
-
-                    Dock(
-                        page,
-                        foreground,
-
-                        onPage = {
-                            page = it
-                            if (it == "More") morePage = "More"
-                        },
-
-                        onAdd = {
-                            editingTask = null
-                            taskDialog = true
-                        }
-                    )
-                }
-            }
-        }
-
-        if (taskDialog) {
-            TaskEditor(
-                editingTask,
-                selectedDate,
-
-                onDismiss = {
-                    taskDialog = false
+            AnimatedContent(
+                targetState = page,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                transitionSpec = {
+                    fadeIn(tween(220)) togetherWith fadeOut(tween(150))
                 },
-
-                onSave = { title, detail, date ->
-                    val old = editingTask
-
-                    tasks = if (old == null) {
-                        tasks + Task(
-                            System.currentTimeMillis(),
-                            title,
-                            detail,
-                            date
+                label = "system_page_transition"
+            ) { target ->
+                Box(Modifier.fillMaxSize()) {
+                    when (target) {
+                        "Today" -> TodayScreen(
+                            tasks, habits, colors,
+                            onAdd = {
+                                editingTask = null
+                                showTaskEditor = true
+                            },
+                            onToggle = { task ->
+                                val index = tasks.indexOfFirst { it.id == task.id }
+                                if (index >= 0) {
+                                    tasks[index] = task.copy(done = !task.done)
+                                    save()
+                                }
+                            },
+                            onEdit = {
+                                editingTask = it
+                                showTaskEditor = true
+                            },
+                            onDelete = {
+                                tasks.remove(it)
+                                save()
+                            }
                         )
-                    } else {
-                        tasks.map {
-                            if (it.id == old.id) {
-                                old.copy(
-                                    title = title,
-                                    detail = detail,
-                                    date = date
-                                )
-                            } else it
-                        }
+
+                        "Calendar" -> CalendarScreen(
+                            tasks, habits, colors
+                        )
+
+                        "Stats" -> StatsScreen(
+                            tasks, habits, colors
+                        )
+
+                        "More" -> MoreScreen(
+                            colors,
+                            onHabits = { page = "Habits" },
+                            onNotes = { page = "Notes" },
+                            onSettings = { page = "Settings" }
+                        )
+
+                        "Habits" -> HabitsScreen(
+                            habits, colors,
+                            onAdd = {
+                                editingHabit = null
+                                showHabitEditor = true
+                            },
+                            onToggle = { habit ->
+                                val today = todayDate()
+                                val updated = habit.checks.toMutableSet()
+                                if (today in updated) updated.remove(today)
+                                else updated.add(today)
+
+                                val index = habits.indexOfFirst {
+                                    it.id == habit.id
+                                }
+                                if (index >= 0) {
+                                    habits[index] = habit.copy(checks = updated)
+                                    save()
+                                }
+                            },
+                            onEdit = {
+                                editingHabit = it
+                                showHabitEditor = true
+                            },
+                            onDelete = {
+                                habits.remove(it)
+                                save()
+                            }
+                        )
+
+                        "Notes" -> NotesScreen(
+                            notes, colors,
+                            onAdd = {
+                                editingNote = null
+                                showNoteEditor = true
+                            },
+                            onEdit = {
+                                editingNote = it
+                                showNoteEditor = true
+                            },
+                            onDelete = {
+                                notes.remove(it)
+                                save()
+                            },
+                            onPin = { note ->
+                                val index = notes.indexOfFirst {
+                                    it.id == note.id
+                                }
+                                if (index >= 0) {
+                                    notes[index] = note.copy(
+                                        pinned = !note.pinned
+                                    )
+                                    save()
+                                }
+                            }
+                        )
+
+                        "Settings" -> SettingsScreen(
+                            paletteIndex,
+                            dark,
+                            colors,
+                            onPalette = {
+                                paletteIndex = it
+                                save()
+                            },
+                            onDark = {
+                                dark = it
+                                save()
+                            }
+                        )
                     }
-
-                    taskDialog = false
                 }
-            )
-        }
-
-        if (habitDialog) {
-            var name by remember {
-                mutableStateOf("")
             }
 
+            if (page in listOf("Today", "Calendar", "Stats", "More")) {
+                BottomDock(
+                    page = page,
+                    colors = colors,
+                    onNavigate = { page = it },
+                    onAdd = { showAddMenu = true }
+                )
+            }
+        }
+
+        if (showAddMenu) {
             AlertDialog(
-                onDismissRequest = {
-                    habitDialog = false
-                },
-
+                onDismissRequest = { showAddMenu = false },
+                containerColor = colors.surface,
                 title = {
-                    Text("Create habit")
+                    Text("Create something", color = colors.text)
                 },
-
                 text = {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            name = it
-                        },
-                        label = {
-                            Text("Habit name")
-                        },
-                        placeholder = {
-                            Text("e.g. Read 20 minutes")
-                        },
-                        singleLine = true
-                    )
-                },
-
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            if (
-                                name.isNotBlank() &&
-                                name.trim() !in habits
-                            ) {
-                                habits = habits + name.trim()
-                            }
-                            habitDialog = false
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DialogChoice("Add task", Icons.Default.CheckCircle) {
+                            showAddMenu = false
+                            editingTask = null
+                            showTaskEditor = true
                         }
-                    ) {
-                        Text("CREATE")
+                        DialogChoice("Add habit", Icons.Default.Loop) {
+                            showAddMenu = false
+                            editingHabit = null
+                            showHabitEditor = true
+                        }
+                        DialogChoice("New note", Icons.Default.EditNote) {
+                            showAddMenu = false
+                            editingNote = null
+                            showNoteEditor = true
+                        }
                     }
                 },
-
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            habitDialog = false
-                        }
-                    ) {
-                        Text("CANCEL")
-                    }
-                },
-
-                containerColor = panel
+                confirmButton = {}
             )
         }
 
-        if (noteDialog) {
-            NoteEditor(
-                editingNote,
-
-                onDismiss = {
-                    noteDialog = false
-                },
-
-                onSave = { title, body ->
-                    val old = editingNote
-
-                    notes = if (old == null) {
-                        notes + Note(
-                            System.currentTimeMillis(),
-                            title,
-                            body
+        if (showTaskEditor) {
+            TaskEditor(
+                colors = colors,
+                existing = editingTask,
+                onDismiss = { showTaskEditor = false },
+                onSave = { title, detail ->
+                    val old = editingTask
+                    if (old == null) {
+                        tasks.add(
+                            SystemTask(
+                                System.currentTimeMillis(),
+                                title,
+                                detail
+                            )
                         )
                     } else {
-                        notes.map {
-                            if (it.id == old.id) {
-                                old.copy(
-                                    title = title,
-                                    body = body
-                                )
-                            } else it
+                        val index = tasks.indexOfFirst { it.id == old.id }
+                        if (index >= 0) {
+                            tasks[index] = old.copy(
+                                title = title,
+                                detail = detail
+                            )
                         }
                     }
+                    save()
+                    showTaskEditor = false
+                }
+            )
+        }
 
-                    noteDialog = false
+        if (showHabitEditor) {
+            HabitEditor(
+                colors = colors,
+                existing = editingHabit,
+                onDismiss = { showHabitEditor = false },
+                onSave = { title, color ->
+                    val old = editingHabit
+                    if (old == null) {
+                        habits.add(
+                            SystemHabit(
+                                System.currentTimeMillis(),
+                                title,
+                                color
+                            )
+                        )
+                    } else {
+                        val index = habits.indexOfFirst { it.id == old.id }
+                        if (index >= 0) {
+                            habits[index] = old.copy(
+                                title = title,
+                                color = color
+                            )
+                        }
+                    }
+                    save()
+                    showHabitEditor = false
+                }
+            )
+        }
+
+        if (showNoteEditor) {
+            NoteEditor(
+                colors = colors,
+                existing = editingNote,
+                onDismiss = { showNoteEditor = false },
+                onSave = { title, content ->
+                    val old = editingNote
+                    if (old == null) {
+                        notes.add(
+                            SystemNote(
+                                System.currentTimeMillis(),
+                                title,
+                                content
+                            )
+                        )
+                    } else {
+                        val index = notes.indexOfFirst { it.id == old.id }
+                        if (index >= 0) {
+                            notes[index] = old.copy(
+                                title = title,
+                                content = content
+                            )
+                        }
+                    }
+                    save()
+                    showNoteEditor = false
                 }
             )
         }
     }
 }
 
+// ----------------------------------------------------
+// COMMON COMPONENTS
+// ----------------------------------------------------
+
 @Composable
-fun Heading(
+fun PageTitle(
     title: String,
     subtitle: String,
-    fg: Color,
-    muted: Color
+    colors: AppColors
 ) {
-    Column(
-        Modifier.padding(top = 8.dp, bottom = 17.dp)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             title,
-            color = fg,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.text
         )
-
         Text(
             subtitle,
-            color = muted,
-            fontSize = 12.sp
+            fontSize = 13.sp,
+            color = colors.muted
         )
     }
 }
 
 @Composable
-fun PanelCard(
-    color: Color,
+fun SystemCard(
+    colors: AppColors,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(19.dp))
-            .background(color)
-            .padding(15.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.surface)
+            .padding(16.dp),
         content = content
     )
 }
 
 @Composable
-fun EmptyCard(
+fun DialogChoice(
     title: String,
-    subtitle: String,
-    card: Color,
-    fg: Color,
-    muted: Color
-) {
-    PanelCard(card, Modifier.fillMaxWidth()) {
-        Text(
-            title,
-            color = fg,
-            fontWeight = FontWeight.SemiBold
-        )
-
-        Text(
-            subtitle,
-            color = muted,
-            fontSize = 11.sp
-        )
-    }
-}
-
-@Composable
-fun TodayScreen(
-    tasks: List<Task>,
-    habits: List<String>,
-    checks: Set<String>,
-    date: String,
-    card: Color,
-    fg: Color,
-    muted: Color,
-    onAdd: () -> Unit,
-    onToggle: (Task) -> Unit,
-    onEdit: (Task) -> Unit,
-    onDelete: (Task) -> Unit,
-    onHabit: (String) -> Unit
-) {
-    val todays = tasks.filter { it.date == date }
-    val completed = todays.count { it.done }
-
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(11.dp)
-    ) {
-        item {
-            Heading(
-                "Today",
-                "Make today count.",
-                fg, muted
-            )
-
-            PanelCard(card, Modifier.fillMaxWidth()) {
-                Text(
-                    "DAILY PROGRESS",
-                    color = muted,
-                    fontSize = 9.sp,
-                    letterSpacing = 2.sp
-                )
-
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        "$completed",
-                        color = fg,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        " / ${todays.size} completed",
-                        color = muted,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                }
-
-                LinearProgressIndicator(
-                    progress = {
-                        if (todays.isEmpty()) 0f
-                        else completed.toFloat() / todays.size
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                        .height(5.dp).clip(CircleShape),
-                    color = fg,
-                    trackColor = CARD2
-                )
-            }
-        }
-
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Your tasks",
-                    color = fg,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Text(
-                    "+ ADD",
-                    color = fg,
-                    fontSize = 11.sp,
-                    modifier = Modifier.clickable {
-                        onAdd()
-                    }.padding(8.dp)
-                )
-            }
-        }
-
-        if (todays.isEmpty()) {
-            item {
-                EmptyCard(
-                    "No tasks yet",
-                    "Tap Add to create your first task.",
-                    card, fg, muted
-                )
-            }
-        } else {
-            items(todays, key = { it.id }) { task ->
-                TaskItem(
-                    task, card, fg, muted,
-                    onToggle, onEdit, onDelete
-                )
-            }
-        }
-
-        item {
-            Text(
-                "Habit checklist",
-                color = fg,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        if (habits.isEmpty()) {
-            item {
-                EmptyCard(
-                    "No habits added",
-                    "Open More → Habits to add one.",
-                    card, fg, muted
-                )
-            }
-        } else {
-            items(habits) { name ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(card)
-                        .clickable {
-                            onHabit(name)
-                        }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        name,
-                        color = fg,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Text(
-                        if (name in checks) "DONE ✓" else "MARK",
-                        color = muted,
-                        fontSize = 10.sp
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TaskItem(
-    task: Task,
-    card: Color,
-    fg: Color,
-    muted: Color,
-    onToggle: (Task) -> Unit,
-    onEdit: (Task) -> Unit,
-    onDelete: (Task) -> Unit
+    icon: ImageVector,
+    onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(card)
-            .padding(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(icon, null)
+        Text(title, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+fun BottomDock(
+    page: String,
+    colors: AppColors,
+    onNavigate: (String) -> Unit,
+    onAdd: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            task.done,
-            {
-                onToggle(task)
-            }
-        )
-
-        Column(
-            Modifier.weight(1f).clickable {
-                onEdit(task)
-            }
-        ) {
-            Text(
-                task.title,
-                color = fg,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            if (task.detail.isNotBlank()) {
-                Text(
-                    task.detail,
-                    color = muted,
-                    fontSize = 11.sp
-                )
-            }
-
-            Text(
-                task.date,
-                color = muted,
-                fontSize = 9.sp
-            )
+        DockItem("Today", Icons.Default.Home, page == "Today", colors) {
+            onNavigate("Today")
         }
-
-        Text(
-            "×",
-            color = muted,
-            fontSize = 21.sp,
-            modifier = Modifier.clickable {
-                onDelete(task)
-            }.padding(7.dp)
-        )
-    }
-}
-
-@Composable
-fun CalendarScreen(
-    tasks: List<Task>,
-    selected: String,
-    card: Color,
-    fg: Color,
-    muted: Color,
-    onDate: (String) -> Unit,
-    onToggle: (Task) -> Unit,
-    onAdd: () -> Unit
-) {
-    val base = runCatching {
-        LocalDate.parse(selected)
-    }.getOrDefault(LocalDate.now())
-
-    val dates = (0..6).map {
-        base.minusDays(
-            (base.dayOfWeek.value - 1).toLong()
-        ).plusDays(it.toLong())
-    }
-
-    val dayTasks = tasks.filter {
-        it.date == selected
-    }
-
-    Column {
-        Heading(
-            "Calendar",
-            "Your schedule, organised.",
-            fg, muted
-        )
-
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            dates.forEach { d ->
-                val key = d.toString()
-
-                Column(
-                    Modifier.weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (key == selected) fg else card
-                        )
-                        .clickable {
-                            onDate(key)
-                        }
-                        .padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        d.format(
-                            DateTimeFormatter.ofPattern("EE")
-                        ),
-                        color = if (key == selected) BG else muted,
-                        fontSize = 9.sp
-                    )
-
-                    Text(
-                        "${d.dayOfMonth}",
-                        color = if (key == selected) BG else fg,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                base.format(
-                    DateTimeFormatter.ofPattern("MMMM yyyy")
-                ),
-                color = fg,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-
-            Text(
-                "+ ADD",
-                color = fg,
-                fontSize = 11.sp,
-                modifier = Modifier.clickable {
-                    onAdd()
-                }.padding(8.dp)
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        if (dayTasks.isEmpty()) {
-            EmptyCard(
-                "Nothing planned",
-                "Add a task for this date.",
-                card, fg, muted
-            )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(dayTasks, key = { it.id }) {
-                    TaskItem(
-                        it, card, fg, muted,
-                        onToggle, {}, {}
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun StatsScreen(
-    tasks: List<Task>,
-    mode: String,
-    card: Color,
-    fg: Color,
-    muted: Color,
-    onMode: (String) -> Unit
-) {
-    val days = when (mode) {
-        "Day" -> 1
-        "Month" -> 30
-        else -> 7
-    }
-
-    val points = (days - 1 downTo 0).map { offset ->
-        val date = LocalDate.now()
-            .minusDays(offset.toLong()).toString()
-
-        tasks.count {
-            it.date == date && it.done
-        }.toFloat()
-    }
-
-    val done = tasks.count { it.done }
-
-    val rate = if (tasks.isEmpty()) 0
-        else done * 100 / tasks.size
-
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Heading(
-                "Statistics",
-                "Measure your progress.",
-                fg, muted
-            )
-        }
-
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatBox(
-                    "DONE", "$done", card, fg, muted,
-                    Modifier.weight(1f)
-                )
-
-                StatBox(
-                    "TOTAL", "${tasks.size}", card, fg, muted,
-                    Modifier.weight(1f)
-                )
-
-                StatBox(
-                    "RATE", "$rate%", card, fg, muted,
-                    Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            PanelCard(card, Modifier.fillMaxWidth()) {
-                Text(
-                    "PROGRESS GRAPH",
-                    color = muted,
-                    fontSize = 10.sp,
-                    letterSpacing = 2.sp
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    listOf("Day", "Week", "Month").forEach { label ->
-                        Box(
-                            Modifier.weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (mode == label) fg else CARD2
-                                )
-                                .clickable {
-                                    onMode(label)
-                                }
-                                .padding(9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                label,
-                                color = if (mode == label) BG else fg,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Canvas(
-                    Modifier.fillMaxWidth().height(155.dp)
-                ) {
-                    val max = (points.maxOrNull() ?: 1f)
-                        .coerceAtLeast(1f)
-
-                    val step = if (points.size > 1)
-                        size.width / (points.size - 1)
-                    else 0f
-
-                    val coords = points.mapIndexed { i, value ->
-                        Offset(
-                            i * step,
-                            size.height -
-                                (value / max) *
-                                (size.height - 10.dp.toPx())
-                        )
-                    }
-
-                    for (i in 0 until coords.lastIndex) {
-                        drawLine(
-                            fg,
-                            coords[i],
-                            coords[i + 1],
-                            3.dp.toPx()
-                        )
-                    }
-
-                    coords.forEach {
-                        drawCircle(
-                            fg,
-                            4.dp.toPx(),
-                            it
-                        )
-                    }
-                }
-
-                Text(
-                    when (mode) {
-                        "Day" -> "TODAY"
-                        "Month" -> "LAST 30 DAYS"
-                        else -> "LAST 7 DAYS"
-                    },
-                    color = muted,
-                    fontSize = 9.sp
-                )
-
-                Text(
-                    "Completed tasks per day",
-                    color = muted,
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        item {
-            PanelCard(card, Modifier.fillMaxWidth()) {
-                Text(
-                    "ALL-TIME COMPLETION",
-                    color = muted,
-                    fontSize = 10.sp
-                )
-
-                Text(
-                    "$rate%",
-                    color = fg,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                LinearProgressIndicator(
-                    progress = {
-                        rate / 100f
-                    },
-                    modifier = Modifier.fillMaxWidth().height(5.dp),
-                    color = fg,
-                    trackColor = CARD2
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun StatBox(
-    title: String,
-    value: String,
-    card: Color,
-    fg: Color,
-    muted: Color,
-    modifier: Modifier
-) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(card)
-            .padding(11.dp)
-    ) {
-        Text(
-            title,
-            color = muted,
-            fontSize = 8.sp
-        )
-
-        Text(
-            value,
-            color = fg,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-fun MoreScreen(
-    section: String,
-    habits: List<String>,
-    checks: Set<String>,
-    notes: List<Note>,
-    dark: Boolean,
-    animations: Boolean,
-    card: Color,
-    fg: Color,
-    muted: Color,
-    onSelect: (String) -> Unit,
-    onHabitAdd: () -> Unit,
-    onHabitToggle: (String) -> Unit,
-    onHabitDelete: (String) -> Unit,
-    onNoteAdd: () -> Unit,
-    onNoteEdit: (Note) -> Unit,
-    onNoteDelete: (Note) -> Unit,
-    onTheme: (Boolean) -> Unit,
-    onAnimations: (Boolean) -> Unit
-) {
-    if (section == "More") {
-        Column {
-            Heading(
-                "More",
-                "Your personal workspace.",
-                fg, muted
-            )
-
-            listOf(
-                "Habits" to "Build consistent routines",
-                "Notes" to "Capture thoughts and ideas",
-                "Settings" to "Customise your SYSTEM"
-            ).forEach { (name, description) ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(card)
-                        .clickable {
-                            onSelect(name)
-                        }
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            name,
-                            color = fg,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Text(
-                            description,
-                            color = muted,
-                            fontSize = 11.sp
-                        )
-                    }
-
-                    Text(
-                        "›",
-                        color = fg,
-                        fontSize = 24.sp
-                    )
-                }
-            }
-        }
-    } else {
-        Column {
-            Row(
-                Modifier.fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 15.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "‹",
-                    color = fg,
-                    fontSize = 27.sp,
-                    modifier = Modifier.clickable {
-                        onSelect("More")
-                    }.padding(end = 12.dp)
-                )
-
-                Column {
-                    Text(
-                        section,
-                        color = fg,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        "SYSTEM workspace",
-                        color = muted,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-
-            when (section) {
-                "Habits" -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${checks.size} completed",
-                            color = muted,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Text(
-                            "+ ADD HABIT",
-                            color = fg,
-                            fontSize = 10.sp,
-                            modifier = Modifier.clickable {
-                                onHabitAdd()
-                            }.padding(8.dp)
-                        )
-                    }
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        items(habits) { name ->
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(card)
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    name in checks,
-                                    {
-                                        onHabitToggle(name)
-                                    }
-                                )
-
-                                Text(
-                                    name,
-                                    color = fg,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                Text(
-                                    "×",
-                                    color = muted,
-                                    fontSize = 20.sp,
-                                    modifier = Modifier.clickable {
-                                        onHabitDelete(name)
-                                    }.padding(6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                "Notes" -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${notes.size} notes",
-                            color = muted,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Text(
-                            "+ NEW NOTE",
-                            color = fg,
-                            fontSize = 10.sp,
-                            modifier = Modifier.clickable {
-                                onNoteAdd()
-                            }.padding(8.dp)
-                        )
-                    }
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        items(notes, key = { it.id }) { note ->
-                            PanelCard(card, Modifier.fillMaxWidth()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(
-                                        Modifier.weight(1f).clickable {
-                                            onNoteEdit(note)
-                                        }
-                                    ) {
-                                        Text(
-                                            note.title,
-                                            color = fg,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-
-                                        Text(
-                                            note.body,
-                                            color = muted,
-                                            fontSize = 11.sp,
-                                            maxLines = 3
-                                        )
-                                    }
-
-                                    Text(
-                                        "×",
-                                        color = muted,
-                                        modifier = Modifier.clickable {
-                                            onNoteDelete(note)
-                                        }.padding(8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "Settings" -> {
-                    PanelCard(card, Modifier.fillMaxWidth()) {
-                        Text(
-                            "APPEARANCE",
-                            color = muted,
-                            fontSize = 10.sp
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Dark theme",
-                                color = fg,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Switch(dark, onTheme)
-                        }
-
-                        HorizontalDivider(color = CARD2)
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Page animations",
-                                color = fg,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Switch(animations, onAnimations)
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    PanelCard(card, Modifier.fillMaxWidth()) {
-                        Text(
-                            "SYSTEM 4.2",
-                            color = fg,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Text(
-                            "Minimal. Monochrome. Yours.",
-                            color = muted,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun Dock(
-    page: String,
-    fg: Color,
-    onPage: (String) -> Unit,
-    onAdd: () -> Unit
-) {
-    val dockItems = listOf(
-        "Today" to "⌂",
-        "Calendar" to "▦",
-        "Stats" to "◫",
-        "More" to "☰"
-    )
-
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(top = 8.dp, bottom = 7.dp)
-            .navigationBarsPadding()
-            .clip(RoundedCornerShape(25.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF3B3B3B),
-                        Color(0xFF202020),
-                        Color(0xFF111111)
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Color(0xFF555555),
-                RoundedCornerShape(25.dp)
-            )
-            .padding(horizontal = 5.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        dockItems.take(2).forEach { (name, symbol) ->
-            DockItem(
-                name,
-                symbol,
-                page,
-                onPage,
-                Modifier.weight(1f)
-            )
+        DockItem("Calendar", Icons.Default.CalendarMonth, page == "Calendar", colors) {
+            onNavigate("Calendar")
         }
 
         Box(
-            Modifier.weight(1f).padding(horizontal = 2.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(colors.accent)
+                .clickable { onAdd() },
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.size(43.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White,
-                                Color(0xFF999999)
-                            )
-                        )
-                    )
-                    .clickable {
-                        onAdd()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "+",
-                    color = Color.Black,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Light
-                )
-            }
+            Icon(
+                Icons.Default.Add,
+                contentDescription = "Add",
+                tint = colors.text,
+                modifier = Modifier.size(25.dp)
+            )
         }
 
-        dockItems.drop(2).forEach { (name, symbol) ->
-            DockItem(
-                name,
-                symbol,
-                page,
-                onPage,
-                Modifier.weight(1f)
-            )
+        DockItem("Stats", Icons.Default.BarChart, page == "Stats", colors) {
+            onNavigate("Stats")
+        }
+        DockItem("More", Icons.Default.Menu, page == "More", colors) {
+            onNavigate("More")
         }
     }
 }
 
 @Composable
 fun DockItem(
-    name: String,
-    symbol: String,
-    page: String,
-    onPage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    colors: AppColors,
+    onClick: () -> Unit
 ) {
     Column(
-        modifier.clickable {
-            onPage(name)
-        }.padding(vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text(
-            symbol,
-            color = if (page == name) FG else MUTED,
-            fontSize = 19.sp
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (selected) colors.accent else colors.muted,
+            modifier = Modifier.size(21.dp)
         )
-
         Text(
-            name,
-            color = if (page == name) FG else MUTED,
-            fontSize = 8.sp
+            label,
+            fontSize = 10.sp,
+            color = if (selected) colors.text else colors.muted,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )
     }
 }
 
 // ----------------------------------------------------
-// NEW TASK EDITOR
+// TODAY
+// ----------------------------------------------------
+
+@Composable
+fun TodayScreen(
+    tasks: SnapshotStateList<SystemTask>,
+    habits: SnapshotStateList<SystemHabit>,
+    colors: AppColors,
+    onAdd: () -> Unit,
+    onToggle: (SystemTask) -> Unit,
+    onEdit: (SystemTask) -> Unit,
+    onDelete: (SystemTask) -> Unit
+) {
+    val completed = tasks.count { it.done }
+    val total = tasks.size
+    val progress = if (total == 0) 0f else completed.toFloat() / total
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp)
+    ) {
+        item {
+            PageTitle(
+                "Good day.",
+                SimpleDateFormat(
+                    "EEEE, dd MMMM",
+                    Locale.getDefault()
+                ).format(Date()).uppercase(),
+                colors
+            )
+        }
+
+        item {
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Text(
+                    "TODAY'S PROGRESS",
+                    fontSize = 11.sp,
+                    color = colors.muted,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        "$completed",
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text
+                    )
+                    Text(
+                        "/ $total tasks completed",
+                        color = colors.muted,
+                        modifier = Modifier.padding(bottom = 5.dp)
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceAlt)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(colors.accent)
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Today's tasks",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text
+                )
+                TextButton(onClick = onAdd) {
+                    Text("+ Add task", color = colors.accent)
+                }
+            }
+        }
+
+        if (tasks.isEmpty()) {
+            item {
+                EmptyState(
+                    "Nothing planned yet",
+                    "Add a task to start organising your day.",
+                    colors
+                )
+            }
+        }
+
+        items(tasks, key = { it.id }) { task ->
+            TaskRow(
+                task,
+                colors,
+                onToggle,
+                onEdit,
+                onDelete
+            )
+        }
+
+        item {
+            Text(
+                "Habit overview",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.text
+            )
+        }
+
+        if (habits.isEmpty()) {
+            item {
+                Text(
+                    "Your habits will appear here.",
+                    color = colors.muted
+                )
+            }
+        }
+
+        items(habits, key = { it.id }) { habit ->
+            val done = todayDate() in habit.checks
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .padding(13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(habit.color))
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    habit.title,
+                    color = colors.text,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    if (done) Icons.Default.CheckCircle
+                    else Icons.Default.RadioButtonUnchecked,
+                    null,
+                    tint = if (done) colors.accent else colors.muted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TaskRow(
+    task: SystemTask,
+    colors: AppColors,
+    onToggle: (SystemTask) -> Unit,
+    onEdit: (SystemTask) -> Unit,
+    onDelete: (SystemTask) -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .padding(13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = task.done,
+            onCheckedChange = { onToggle(task) },
+            colors = CheckboxDefaults.colors(
+                checkedColor = colors.accent
+            )
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                task.title,
+                color = colors.text,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (task.detail.isNotBlank()) {
+                Text(
+                    task.detail,
+                    color = colors.muted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Box {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Default.MoreVert, null, tint = colors.muted)
+            }
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Edit") },
+                    onClick = {
+                        menu = false
+                        onEdit(task)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Delete") },
+                    onClick = {
+                        menu = false
+                        onDelete(task)
+                    }
+                )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// CALENDAR
+// ----------------------------------------------------
+
+@Composable
+fun CalendarScreen(
+    tasks: SnapshotStateList<SystemTask>,
+    habits: SnapshotStateList<SystemHabit>,
+    colors: AppColors
+) {
+    val today = todayDate()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            PageTitle("Calendar", "Your activity at a glance", colors)
+        }
+
+        item {
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Text(
+                    SimpleDateFormat(
+                        "MMMM yyyy",
+                        Locale.getDefault()
+                    ).format(Date()),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text
+                )
+                Spacer(Modifier.height(14.dp))
+                val days = listOf("M", "T", "W", "T", "F", "S", "S")
+                Row(Modifier.fillMaxWidth()) {
+                    days.forEach {
+                        Box(
+                            Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(it, color = colors.muted)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                val dayNumber = SimpleDateFormat(
+                    "d",
+                    Locale.getDefault()
+                ).format(Date()).toInt()
+
+                val offset = (SimpleDateFormat(
+                    "u",
+                    Locale.getDefault()
+                ).format(Date()).toInt() - 1)
+
+                val cells = ((offset + dayNumber - 1) / 7 + 1) * 7
+                val firstDay = dayNumber - offset
+
+                for (week in 0 until cells / 7) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for (day in 0..6) {
+                            val number = week * 7 + day - offset + 1
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (number in 1..31) {
+                                    Box(
+                                        Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (number == dayNumber)
+                                                    colors.accent
+                                                else Color.Transparent
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            number.toString(),
+                                            color = if (number == dayNumber)
+                                                colors.text else colors.text
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Today's date: $today",
+                    color = colors.muted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        item {
+            Text(
+                "Habit bands",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.text
+            )
+        }
+
+        if (habits.isEmpty()) {
+            item {
+                EmptyState(
+                    "No habits yet",
+                    "Add habits to see your colour-coded tracking here.",
+                    colors
+                )
+            }
+        }
+
+        items(habits, key = { it.id }) { habit ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surface)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(Color(habit.color))
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(habit.title, color = colors.text)
+                    Text(
+                        "${habit.checks.size} completed days",
+                        color = colors.muted,
+                        fontSize = 11.sp
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (i in 0..6) {
+                        val date = java.time.LocalDate.now()
+                            .minusDays((6 - i).toLong()).toString()
+                        Box(
+                            Modifier
+                                .size(13.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (date in habit.checks)
+                                        Color(habit.color)
+                                    else colors.surfaceAlt
+                                )
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Tasks",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.text
+            )
+        }
+
+        items(tasks, key = { it.id }) { task ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface, RoundedCornerShape(12.dp))
+                    .padding(13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    if (task.done) Icons.Default.CheckCircle
+                    else Icons.Default.Circle,
+                    null,
+                    tint = colors.accent
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(task.title, color = colors.text)
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// HABITS
+// ----------------------------------------------------
+
+@Composable
+fun HabitsScreen(
+    habits: SnapshotStateList<SystemHabit>,
+    colors: AppColors,
+    onAdd: () -> Unit,
+    onToggle: (SystemHabit) -> Unit,
+    onEdit: (SystemHabit) -> Unit,
+    onDelete: (SystemHabit) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        item {
+            PageTitle(
+                "Habits",
+                "Small actions. Consistent progress.",
+                colors
+            )
+        }
+
+        item {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.text
+                ),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Create a habit")
+            }
+        }
+
+        if (habits.isEmpty()) {
+            item {
+                EmptyState(
+                    "Build your routine",
+                    "Create your first habit to begin tracking.",
+                    colors
+                )
+            }
+        }
+
+        items(habits, key = { it.id }) { habit ->
+            var menu by remember { mutableStateOf(false) }
+            val done = todayDate() in habit.checks
+
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(13.dp)
+                            .clip(CircleShape)
+                            .background(Color(habit.color))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        habit.title,
+                        color = colors.text,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Default.MoreVert, null, tint = colors.muted)
+                    }
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit") },
+                            onClick = {
+                                menu = false
+                                onEdit(habit)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete") },
+                            onClick = {
+                                menu = false
+                                onDelete(habit)
+                            }
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceAlt)
+                        .clickable { onToggle(habit) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (done) Icons.Default.CheckCircle
+                        else Icons.Default.RadioButtonUnchecked,
+                        null,
+                        tint = Color(habit.color)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        if (done) "Completed today" else "Mark as completed",
+                        color = colors.text,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "${habit.checks.size} days",
+                        color = colors.muted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// NOTES
+// ----------------------------------------------------
+
+@Composable
+fun NotesScreen(
+    notes: SnapshotStateList<SystemNote>,
+    colors: AppColors,
+    onAdd: () -> Unit,
+    onEdit: (SystemNote) -> Unit,
+    onDelete: (SystemNote) -> Unit,
+    onPin: (SystemNote) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+
+    val filtered = notes
+        .filter {
+            it.title.contains(search, true) ||
+                it.content.contains(search, true)
+        }
+        .sortedByDescending { it.pinned }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            PageTitle(
+                "Notes",
+                "Your thoughts, organised.",
+                colors
+            )
+        }
+
+        item {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Search notes...") },
+                leadingIcon = {
+                    Icon(Icons.Default.Search, null)
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(15.dp)
+            )
+        }
+
+        item {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.text
+                ),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Add, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Create a note")
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                EmptyState(
+                    "Your notes live here",
+                    "Create a note or try another search.",
+                    colors
+                )
+            }
+        }
+
+        items(filtered, key = { it.id }) { note ->
+            var menu by remember { mutableStateOf(false) }
+
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        note.title,
+                        color = colors.text,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (note.pinned) {
+                        Icon(
+                            Icons.Default.PushPin,
+                            null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Default.MoreVert, null, tint = colors.muted)
+                        }
+                        DropdownMenu(
+                            expanded = menu,
+                            onDismissRequest = { menu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Edit") },
+                                onClick = {
+                                    menu = false
+                                    onEdit(note)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (note.pinned) "Unpin" else "Pin")
+                                },
+                                onClick = {
+                                    menu = false
+                                    onPin(note)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete") },
+                                onClick = {
+                                    menu = false
+                                    onDelete(note)
+                                }
+                            )
+                        }
+                    }
+                }
+                if (note.content.isNotBlank()) {
+                    Text(
+                        note.content,
+                        color = colors.muted,
+                        fontSize = 13.sp,
+                        maxLines = 5
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// STATISTICS
+// ----------------------------------------------------
+
+@Composable
+fun StatsScreen(
+    tasks: SnapshotStateList<SystemTask>,
+    habits: SnapshotStateList<SystemHabit>,
+    colors: AppColors
+) {
+    val completed = tasks.count { it.done }
+    val total = tasks.size
+    val percent = if (total == 0) 0 else completed * 100 / total
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            PageTitle(
+                "Statistics",
+                "A look at your progress.",
+                colors
+            )
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SystemCard(colors, Modifier.weight(1f)) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        null,
+                        tint = colors.accent
+                    )
+                    Text(
+                        "$completed",
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text
+                    )
+                    Text(
+                        "Tasks completed",
+                        fontSize = 11.sp,
+                        color = colors.muted
+                    )
+                }
+                SystemCard(colors, Modifier.weight(1f)) {
+                    Icon(
+                        Icons.Default.Loop,
+                        null,
+                        tint = colors.secondary
+                    )
+                    Text(
+                        "${habits.size}",
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text
+                    )
+                    Text(
+                        "Active habits",
+                        fontSize = 11.sp,
+                        color = colors.muted
+                    )
+                }
+            }
+        }
+
+        item {
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Text(
+                    "Task completion",
+                    color = colors.text,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "$percent%",
+                    fontSize = 32.sp,
+                    color = colors.text,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfaceAlt)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(percent / 100f)
+                            .fillMaxHeight()
+                            .background(colors.accent)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "$completed out of $total tasks completed",
+                    color = colors.muted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        item {
+            Text(
+                "Habit activity",
+                color = colors.text,
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp
+            )
+        }
+
+        if (habits.isEmpty()) {
+            item {
+                Text("Add habits to see your activity.", color = colors.muted)
+            }
+        }
+
+        items(habits, key = { it.id }) { habit ->
+            val count = habit.checks.size
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(Color(habit.color))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        habit.title,
+                        color = colors.text,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "$count days",
+                        color = colors.muted,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (i in 0..6) {
+                        val date = java.time.LocalDate.now()
+                            .minusDays((6 - i).toLong()).toString()
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(25.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(
+                                    if (date in habit.checks)
+                                        Color(habit.color)
+                                    else colors.surfaceAlt
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------
+// MORE AND SETTINGS
+// ----------------------------------------------------
+
+@Composable
+fun MoreScreen(
+    colors: AppColors,
+    onHabits: () -> Unit,
+    onNotes: () -> Unit,
+    onSettings: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        PageTitle("More", "Your personal workspace", colors)
+
+        Spacer(Modifier.height(5.dp))
+
+        MoreItem(
+            "Habits",
+            "Build routines and track consistency",
+            Icons.Default.Loop,
+            colors,
+            onHabits
+        )
+        MoreItem(
+            "Notes",
+            "Keep ideas and thoughts together",
+            Icons.Default.EditNote,
+            colors,
+            onNotes
+        )
+        MoreItem(
+            "Settings",
+            "Appearance and personalisation",
+            Icons.Default.Settings,
+            colors,
+            onSettings
+        )
+    }
+}
+
+@Composable
+fun MoreItem(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    colors: AppColors,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(17.dp))
+            .background(colors.surface)
+            .clickable { onClick() }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(43.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(colors.surfaceAlt),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = colors.accent)
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = colors.text,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                subtitle,
+                color = colors.muted,
+                fontSize = 11.sp
+            )
+        }
+        Icon(
+            Icons.Default.ChevronRight,
+            null,
+            tint = colors.muted
+        )
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    paletteIndex: Int,
+    dark: Boolean,
+    colors: AppColors,
+    onPalette: (Int) -> Unit,
+    onDark: (Boolean) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        item {
+            PageTitle(
+                "Theme Studio",
+                "Make SYSTEM look like yours.",
+                colors
+            )
+        }
+
+        item {
+            SystemCard(colors, Modifier.fillMaxWidth()) {
+                Text(
+                    "Appearance",
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Dark mode", color = colors.text)
+                        Text(
+                            "Use a darker interface",
+                            color = colors.muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Switch(
+                        checked = dark,
+                        onCheckedChange = onDark
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Choose a colour palette",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.text
+            )
+        }
+
+        items(palettes.size) { index ->
+            val palette = palettes[index]
+            val selected = index == paletteIndex
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(colors.surface)
+                    .border(
+                        if (selected) 2.dp else 0.dp,
+                        if (selected) colors.accent else Color.Transparent,
+                        RoundedCornerShape(15.dp)
+                    )
+                    .clickable { onPalette(index) }
+                    .padding(13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        palette.name,
+                        color = colors.text,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf(
+                            palette.background,
+                            palette.surface,
+                            palette.accent,
+                            palette.secondary,
+                            palette.text
+                        ).forEach { shade ->
+                            Box(
+                                Modifier
+                                    .size(25.dp)
+                                    .clip(CircleShape)
+                                    .background(shade)
+                                    .border(
+                                        1.dp,
+                                        colors.muted.copy(alpha = 0.25f),
+                                        CircleShape
+                                    )
+                            )
+                        }
+                    }
+                }
+                if (selected) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        null,
+                        tint = colors.accent
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Your theme is saved automatically on this device.",
+                color = colors.muted,
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+// ----------------------------------------------------
+// EDITORS
 // ----------------------------------------------------
 
 @Composable
 fun TaskEditor(
-    task: Task?,
-    defaultDate: String,
+    colors: AppColors,
+    existing: SystemTask?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit
+    onSave: (String, String) -> Unit
 ) {
-    var title by remember(task) {
-        mutableStateOf(task?.title ?: "")
+    var title by remember(existing) {
+        mutableStateOf(existing?.title ?: "")
+    }
+    var detail by remember(existing) {
+        mutableStateOf(existing?.detail ?: "")
     }
 
-    var detail by remember(task) {
-        mutableStateOf(task?.detail ?: "")
-    }
-
-    var date by remember(task) {
-        mutableStateOf(task?.date ?: defaultDate)
-    }
-
-    Dialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false
-        )
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.92f),
-            shape = RoundedCornerShape(27.dp),
-            color = Color(0xFF171717),
-            border = BorderStroke(
-                1.dp,
-                Color(0xFF333333)
+        containerColor = colors.surface,
+        title = {
+            Text(
+                if (existing == null) "New task" else "Edit task",
+                color = colors.text
             )
-        ) {
-            Column(
-                Modifier.padding(21.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (task == null) "NEW TASK" else "EDIT TASK",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-
-                        Text(
-                            "Make it happen.",
-                            color = Color(0xFF888888),
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    Text(
-                        "×",
-                        color = Color(0xFF999999),
-                        fontSize = 27.sp,
-                        modifier = Modifier.clickable {
-                            onDismiss()
-                        }.padding(5.dp)
-                    )
-                }
-
-                HorizontalDivider(
-                    color = Color(0xFF303030)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Task name") },
+                    singleLine = true
                 )
+                OutlinedTextField(
+                    value = detail,
+                    onValueChange = { detail = it },
+                    label = { Text("Description (optional)") }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = { onSave(title.trim(), detail.trim()) }
+            ) {
+                Text("Save", color = colors.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.muted)
+            }
+        }
+    )
+}
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        "TASK NAME",
-                        color = Color(0xFF999999),
-                        fontSize = 10.sp,
-                        letterSpacing = 1.5.sp
-                    )
+@Composable
+fun HabitEditor(
+    colors: AppColors,
+    existing: SystemHabit?,
+    onDismiss: () -> Unit,
+    onSave: (String, Long) -> Unit
+) {
+    var title by remember(existing) {
+        mutableStateOf(existing?.title ?: "")
+    }
+    var selectedColor by remember(existing) {
+        mutableLongStateOf(
+            existing?.color ?: palettes[0].accent.value.toLong()
+        )
+    }
 
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = {
-                            title = it
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                "What do you need to do?",
-                                color = Color(0xFF777777)
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(13.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.White,
-                            unfocusedBorderColor = Color(0xFF383838),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = Color.White
-                        )
-                    )
-                }
+    val habitColors = listOf(
+        0xFFA5B99AL,
+        0xFFB9A9D5L,
+        0xFFB79B7DL,
+        0xFF8EAFBFL,
+        0xFFC99DA5L,
+        0xFF8FA58AL,
+        0xFFC47F62L,
+        0xFF6EAA91L,
+        0xFFA3A078L,
+        0xFFA8C3DDL
+    )
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        "DETAILS",
-                        color = Color(0xFF999999),
-                        fontSize = 10.sp,
-                        letterSpacing = 1.5.sp
-                    )
-
-                    OutlinedTextField(
-                        value = detail,
-                        onValueChange = {
-                            detail = it
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                "Add a short task description...",
-                                color = Color(0xFF777777)
-                            )
-                        },
-                        minLines = 2,
-                        maxLines = 3,
-                        shape = RoundedCornerShape(13.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.White,
-                            unfocusedBorderColor = Color(0xFF383838),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = Color.White
-                        )
-                    )
-                }
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Text(
-                        "SCHEDULE",
-                        color = Color(0xFF999999),
-                        fontSize = 10.sp,
-                        letterSpacing = 1.5.sp
-                    )
-
-                    OutlinedTextField(
-                        value = date,
-                        onValueChange = {
-                            date = it
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text("YYYY-MM-DD")
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(13.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.White,
-                            unfocusedBorderColor = Color(0xFF383838),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = Color.White
-                        )
-                    )
-                }
-
-                Spacer(Modifier.height(2.dp))
-
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Text(
+                if (existing == null) "Create habit" else "Edit habit",
+                color = colors.text
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Habit name") },
+                    singleLine = true
+                )
+                Text("Choose habit colour", color = colors.text)
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Box(
-                        Modifier.weight(1f)
-                            .height(49.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color(0xFF252525))
-                            .clickable {
-                                onDismiss()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "CANCEL",
-                            color = Color(0xFFAAAAAA),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Box(
-                        Modifier.weight(1.3f)
-                            .height(49.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color.White)
-                            .clickable {
-                                if (
-                                    title.isNotBlank() &&
-                                    runCatching {
-                                        LocalDate.parse(date)
-                                    }.isSuccess
-                                ) {
-                                    onSave(
-                                        title.trim(),
-                                        detail.trim(),
-                                        date
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "SAVE TASK  →",
-                            color = Color.Black,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
+                    habitColors.take(5).forEach { shade ->
+                        ColorChoice(
+                            shade,
+                            selectedColor == shade,
+                            { selectedColor = shade }
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    habitColors.drop(5).forEach { shade ->
+                        ColorChoice(
+                            shade,
+                            selectedColor == shade,
+                            { selectedColor = shade }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = { onSave(title.trim(), selectedColor) }
+            ) {
+                Text("Save", color = colors.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.muted)
+            }
+        }
+    )
+}
+
+@Composable
+fun ColorChoice(
+    shade: Long,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(35.dp)
+            .clip(CircleShape)
+            .background(Color(shade))
+            .border(
+                if (selected) 3.dp else 1.dp,
+                if (selected) Color.White else Color.Gray.copy(alpha = 0.3f),
+                CircleShape
+            )
+            .clickable { onClick() }
+    )
+}
+
+@Composable
+fun NoteEditor(
+    colors: AppColors,
+    existing: SystemNote?,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var title by remember(existing) {
+        mutableStateOf(existing?.title ?: "")
+    }
+    var content by remember(existing) {
+        mutableStateOf(existing?.content ?: "")
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Text(
+                if (existing == null) "New note" else "Edit note",
+                color = colors.text
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Note title") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("Write something...") },
+                    minLines = 4,
+                    maxLines = 8
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = title.isNotBlank(),
+                onClick = { onSave(title.trim(), content.trim()) }
+            ) {
+                Text("Save note", color = colors.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = colors.muted)
+            }
+        }
+    )
+}
+
+// ----------------------------------------------------
+// EMPTY STATE AND HELPERS
+// ----------------------------------------------------
+
+@Composable
+fun EmptyState(
+    title: String,
+    subtitle: String,
+    colors: AppColors
+) {
+    SystemCard(colors, Modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 15.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    Icons.Default.Inbox,
+                    null,
+                    tint = colors.muted,
+                    modifier = Modifier.size(32.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    title,
+                    color = colors.text,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    subtitle,
+                    color = colors.muted,
+                    fontSize = 12.sp
+                )
             }
         }
     }
 }
 
-// ----------------------------------------------------
-// NEW NOTES EDITOR
-// ----------------------------------------------------
-
-@Composable
-fun NoteEditor(
-    note: Note?,
-    onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
-) {
-    var title by remember(note) {
-        mutableStateOf(note?.title ?: "")
-    }
-
-    var body by remember(note) {
-        mutableStateOf(note?.body ?: "")
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false
-        )
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.92f),
-            shape = RoundedCornerShape(27.dp),
-            color = Color(0xFF171717),
-            border = BorderStroke(
-                1.dp,
-                Color(0xFF333333)
-            )
-        ) {
-            Column(
-                Modifier.padding(21.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (note == null) "NEW NOTE" else "EDIT NOTE",
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-
-                        Text(
-                            "A place for your thoughts.",
-                            color = Color(0xFF888888),
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    Text(
-                        "×",
-                        color = Color(0xFF999999),
-                        fontSize = 27.sp,
-                        modifier = Modifier.clickable {
-                            onDismiss()
-                        }.padding(5.dp)
-                    )
-                }
-
-                HorizontalDivider(
-                    color = Color(0xFF303030)
-                )
-
-                Text(
-                    "NOTE TITLE",
-                    color = Color(0xFF999999),
-                    fontSize = 10.sp,
-                    letterSpacing = 1.5.sp
-                )
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = {
-                        title = it
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(
-                            "Give your note a title...",
-                            color = Color(0xFF777777)
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.White,
-                        unfocusedBorderColor = Color(0xFF383838),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = Color.White
-                    )
-                )
-
-                Text(
-                    "YOUR WRITING",
-                    color = Color(0xFF999999),
-                    fontSize = 10.sp,
-                    letterSpacing = 1.5.sp
-                )
-
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = {
-                        body = it
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                        .height(190.dp),
-                    placeholder = {
-                        Text(
-                            "Start writing here...",
-                            color = Color(0xFF777777)
-                        )
-                    },
-                    shape = RoundedCornerShape(15.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.White,
-                        unfocusedBorderColor = Color(0xFF383838),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = Color.White
-                    )
-                )
-
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        Modifier.weight(1f)
-                            .height(49.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color(0xFF252525))
-                            .clickable {
-                                onDismiss()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "CANCEL",
-                            color = Color(0xFFAAAAAA),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Box(
-                        Modifier.weight(1.3f)
-                            .height(49.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color.White)
-                            .clickable {
-                                if (title.isNotBlank()) {
-                                    onSave(
-                                        title.trim(),
-                                        body.trim()
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "SAVE NOTE  →",
-                            color = Color.Black,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-    }
+fun todayDate(): String {
+    return java.time.LocalDate.now().toString()
 }
