@@ -3,11 +3,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
 
     <application
-        android:allowBackup="true"
         android:icon="@drawable/system_icon"
         android:roundIcon="@drawable/system_icon"
+        android:allowBackup="true"
         android:label="SYSTEM"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -22,8 +23,6 @@
             </intent-filter>
 
         </activity>
-
     </application>
 
 </manifest>
-
